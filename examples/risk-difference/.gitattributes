@@ -1,0 +1,2 @@
+# The executable Standard pins the SHA-256 of these exact bytes.
+check.py text eol=lf

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Accrelith (Oppen Project Steward)"
+  short_description: "Accrelith through the compatible Steward entry"
+  default_prompt: "Use $oppen-project-steward to identify this project's governor and follow its existing workflow."

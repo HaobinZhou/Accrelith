@@ -1,0 +1,23 @@
+{
+  "title": "配对标准化风险与风险差一致性",
+  "kind": "rule",
+  "strength": "required",
+  "required_check": "check",
+  "when": {
+    "domain": "research",
+    "all_fields": [
+      ["standardized_reference_risk", "reference_standardized_risk", "参考组标准化风险"],
+      ["standardized_target_risk", "target_standardized_risk", "比较组标准化风险"],
+      ["risk_difference", "standardized_risk_difference", "风险差"]
+    ]
+  },
+  "requirement": "同时报告两组模型标准化风险及其对应风险差时，按项目确认的比较方向、单位和展示精度，用所属拟合的未舍入估计核对。核查两个风险和风险差的来源标识，即使数值相等也要能追溯到同一拟合。按已登记工具的接口接入结果与原始估计；缺少来源时应报告无法核实。",
+  "assets": {
+    "check": {
+      "source": "check.py",
+      "type": "python",
+      "sha256": "3fec70f0e5debfac868a19f01ac1205ae3f9651812f74cd9e0148bc93b41ece2",
+      "usage": "standards run SCI-001 VERSION check -- TABLE.csv --source UNROUNDED_FITS.csv. Default columns: stratum, standardized_reference_risk, standardized_target_risk, risk_difference, reference_fit, target_fit, difference_fit. Source: stratum, fit, reference_risk, target_risk. Use --column role=header for project-specific names, --direction, --risk-unit, --difference-unit and display precision from the specification. When the presentation omits provenance, join its actual reported estimates to producer lineage by the exact row and comparison key. --help lists options."
+    }
+  }
+}

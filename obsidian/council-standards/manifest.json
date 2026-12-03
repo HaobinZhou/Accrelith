@@ -1,0 +1,9 @@
+{
+  "id": "council-standards",
+  "name": "Accrelith 规范",
+  "description": "按领域管理 Accrelith 工作规范，阅读科研方案并对所读版本添加评论。",
+  "author": "Accrelith",
+  "version": "1.0.0",
+  "minAppVersion": "1.9.0",
+  "isDesktopOnly": true
+}

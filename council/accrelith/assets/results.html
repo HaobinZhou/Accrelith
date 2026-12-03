@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Accrelith · __PROJECT_NAME__ · 研究结果</title><link rel="icon" href="/favicon.png">
+  <style>
+    *{box-sizing:border-box}body{margin:0;color:#243047;background:#f6f7fb;font:16px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif}
+    header,main{max-width:940px;margin:auto;padding:20px clamp(16px,4vw,44px)}nav{display:flex;justify-content:space-between;gap:16px}
+    a{color:#4935a1}h1{margin:.55em 0 .25em}h2{margin-top:0;font-size:21px}section{background:white;border:1px solid #dce0e8;border-radius:12px;padding:clamp(16px,4vw,28px);margin-bottom:20px}
+    label{display:block;font-weight:600}input,select,button{font:inherit;padding:7px 12px;border:1px solid #bdc3d1;border-radius:6px;background:white;color:inherit}
+    input,select{width:100%;margin:4px 0 14px}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
+    #confirm{background:#5240af;color:white}article{padding:.6em 0;border-top:1px solid #e3e7ef}p{margin:.35em 0}ul{margin:.45em 0}li,article,p{overflow-wrap:anywhere}
+    #status{min-height:1.7em;color:#663711}[hidden]{display:none!important}
+    pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:28rem;overflow:auto}
+    details img{display:block;max-width:100%;height:auto;margin:.45em 0 1em}summary{overflow-wrap:anywhere}
+  </style>
+</head>
+<body data-project="__PROJECT_ID__">
+  <header><nav><a href="/">项目目录</a><a href="/projects/__PROJECT_ID__/freeze">方案审阅与历史记录</a></nav>
+    <h1>__PROJECT_NAME__</h1><p id="protocol"></p></header>
+  <main>
+    <section id="plans" hidden><h2>研究方案</h2>
+      <label for="scope">方案范围</label><select id="scope"></select><button id="read-plan">查看方案原文</button>
+      <div id="manuscript"></div><button id="approve-plan" hidden>确认采用候选版方案</button>
+    </section>
+    <section><h2>当前正式结果</h2><div id="current"></div></section>
+    <section><h2>审阅分析运行</h2><form id="review-form">
+      <label for="run">已完成的正式分析运行</label><select id="run" required></select>
+      <label for="purpose">分析用途</label><input id="purpose" value="主分析" required maxlength="160">
+      <label for="files">选定文件（可选，每行一个运行内的相对路径）</label><textarea id="files" rows="2" style="width:100%"></textarea>
+      <button id="preview" type="submit">查看候选结果</button></form>
+      <div id="candidate" hidden></div><button id="confirm" hidden>确认采纳这份结果</button>
+    </section><p id="status" role="status"></p>
+  </main><script src="/results.js"></script>
+</body></html>

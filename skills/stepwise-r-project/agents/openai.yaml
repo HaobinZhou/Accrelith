@@ -1,0 +1,4 @@
+interface:
+  display_name: "Accrelith (Stepwise R Project)"
+  short_description: "Accrelith through the compatible Stepwise R entry"
+  default_prompt: "Use $stepwise-r-project to govern this project through its existing Accrelith or legacy workflow."

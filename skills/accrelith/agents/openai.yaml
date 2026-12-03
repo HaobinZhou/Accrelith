@@ -1,0 +1,4 @@
+interface:
+  display_name: "Accrelith"
+  short_description: "Accumulate working methods, decisions, and research results"
+  default_prompt: "Use $accrelith to review the research Protocol and prepare validated Results for my decision."
