@@ -7,7 +7,7 @@ import logging
 import re
 import threading
 
-from .evidence_contracts import CONTRACT_PAGE, LAYER
+from .evidence_contracts import CONTRACT_PAGE, LAYER, layer
 from .standard_catalog import entry, inventory
 from .standard_vault import LIMIT, REVIEWS, identifier_of
 from .standards import Standards
@@ -147,6 +147,12 @@ def render(status):
     if "requirement" in body:
         lines += ["## 工作要求", literal(body["requirement"])]
     if review and review["modified"] and state in {"有未确认修改", "待确认", "待确认停用", "待确认启用"}:
+        draft_level = layer(review["draft"]["when"])
+        if min(status["level"], draft_level) < 3:
+            lines += ["## 全局规范变更", LAYER[draft_level] + " · " + "；".join(review["scope"])]
+            if evidence := review.get("proposal_review"):
+                lines += ["现行规范的缺口", literal(evidence["gap"])]
+                lines += ["对其他项目的影响", literal(evidence["impact"])]
         if current:
             if review["enabled"] != (current["state"] == "active"):
                 lines += ["### 启用", "此次工作稿 · " + ("启用" if review["enabled"] else "停用")]

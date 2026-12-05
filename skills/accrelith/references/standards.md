@@ -30,6 +30,16 @@ An existing confirmed definition can also supply a fenced `standards-context` JS
 
 Use `standards resolve PROJECT --experiment EXP-ID` for an experiment-level task. An output under the registered experiment directory supplies the experiment ID automatically. The resulting `hierarchy` identifies inherited rule IDs, methods, exact contract versions and structured evidence. The confirmed text remains available in `context.contracts`. Existing `standards-context` blocks can optionally scope a decision to an `experiment` or `output` and contain `evidence`, a map of named decisions to text. Ordinary confirmed prose also remains authoritative.
 
+## Before changing a global standard
+
+Level 1 changes general practice across matching projects. Level 2 changes practice across projects using the method. Level 3 belongs to the project. Carry out a local check directly; use the project's usual confirmation process if its scientific definition changes.
+
+Search the active requirements first. Ask what would still go wrong in another matching project if everyone followed the current text. A missed check, repeated errors within one study, or the ability to restate an incident in general terms does not establish a gap. For example, reconciling a derived study with its specified parent version applies the existing implementation check. Perform it locally with zero global proposals.
+
+For an assistant's global proposal, provide a top-level `proposal_review` object with two strings: `gap` identifies the missing or incorrect requirement; `impact` describes a future matching task and what it would do differently. Explain why the chosen level fits. Keep project history and source links with the review evidence or in `refs`. The requirement itself tells future users what to do.
+
+Before requesting adoption, show each global change's ID, level, previous and proposed wording, applicability, gap and effect on other projects. A batch confirmation covers the listed changes only. A request to fix a study or distil its history authorizes local work or review; adoption needs human authorization for the global scope. A researcher can explicitly direct a future global rule without waiting for multiple incidents.
+
 ## Learn from a correction
 
 - An explicit instruction for future work authorizes the local assistant to register its actual scope directly. A suggestion from an assistant uses `propose`. One-time adjustments produce no registry event.

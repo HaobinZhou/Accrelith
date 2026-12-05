@@ -156,6 +156,16 @@ class StandardForm {
         const status=this.status, review=status.review;
         if (review?.modified && status.state!=="已合并") {
             this.contentEl.createEl("h3",{text:"审阅 v"+review.next_version});
+            const scope=review.draft.when || {};
+            const level=scope.project ? 3 : scope.methods?.length ? 2 : 1;
+            if (Math.min(status.level,level)<3) {
+                this.contentEl.createEl("h4",{text:"全局规范变更"});
+                this.contentEl.createEl("p",{text:"本次适用层级 L"+level+" · "+review.scope.join("；")});
+                if (review.proposal_review) {
+                    this.contentEl.createEl("p",{text:"现行规范的缺口 · "+review.proposal_review.gap});
+                    this.contentEl.createEl("p",{text:"对其他项目的影响 · "+review.proposal_review.impact});
+                }
+            }
             const current=status.current;
             const original=current?.body || {};
             const diffs=[

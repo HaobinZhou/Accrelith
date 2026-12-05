@@ -250,7 +250,8 @@ class Standards:
                     raise FreezeError("Pinned asset source missing: " + spec["source"])
                 self.vault.pin(digest, data, f"{body['title']} · {name} 工具")
 
-    def _save(self, identifier, chain, state, body, raw, authority, request_id, fingerprint, target=None):
+    def _save(self, identifier, chain, state, body, raw, authority, request_id, fingerprint, target=None,
+              proposal_review=None):
         previous = chain[-1] if chain else None
         version = previous["version"] + 1 if previous else 1
         event = {
@@ -266,6 +267,8 @@ class Standards:
             "content_sha256": sha(raw),
             "when": body["when"],
         }
+        if proposal_review is not None:
+            event["proposal_review"] = proposal_review
         revision = self.vault.publish(event, raw)
         return {
             "id": identifier,
@@ -295,6 +298,7 @@ class Standards:
                 "into",
                 "into_version",
                 "update",
+                "proposal_review",
             },
             {"id", "expected", "action", "request_id"},
         )
@@ -372,6 +376,17 @@ class Standards:
             if "body" not in request and not latest:
                 raise FreezeError("A new standard requires content")
             body = normalize(request["body"]) if "body" in request else latest["body"]
+            proposal_review = None
+            current = next((r for r in reversed(chain) if r["state"] != "proposed"), None)
+            global_scope = layer(body["when"]) < 3 or (current and layer(current["when"]) < 3)
+            if action == "propose" and global_scope:
+                evidence = request.get("proposal_review")
+                if not isinstance(evidence, dict):
+                    raise FreezeError("Global proposals require proposal_review with gap and impact")
+                fields(evidence, {"gap", "impact"}, {"gap", "impact"})
+                proposal_review = {k: require_text(evidence[k], k, 2000) for k in ("gap", "impact")}
+            elif "proposal_review" in request:
+                raise FreezeError("proposal_review applies only to global proposals")
             if action == "maintain-tool":
                 update = request["update"]
                 fields(update, {"asset", "source", "sha256", "tests", "verification"},
@@ -429,7 +444,8 @@ class Standards:
                 old = ordinary_file(draft, 2 * 1024 * 1024)
                 previous_enabled = latest is not None and latest["state"] in {"active", "proposed"}
                 result = self._save(
-                    identifier, chain, state, body, raw, authority, request_id, fingerprint, target
+                    identifier, chain, state, body, raw, authority, request_id, fingerprint,
+                    target, proposal_review,
                 )
                 if state in {"active", "proposed"} and (
                     old is None
@@ -490,6 +506,10 @@ class Standards:
             "token": token,
             "draft_sha256": digest,
             "draft": body,
+            "proposal_review": (
+                chain[-1].get("proposal_review") if chain and chain[-1]["state"] == "proposed"
+                and chain[-1]["body"] == body else None
+            ),
             "editor_sha256": sha(stored),
             "current": current,
             "scope": describe(body["when"]),

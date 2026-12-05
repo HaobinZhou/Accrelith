@@ -37,9 +37,27 @@ def event(action="adopt", identifier="TEST-1", version=0, **kwargs):
         "request_id": f"{identifier}/{action}/{version}",
         **kwargs,
     }
+    if action == "propose" and not kwargs.get("body", {}).get("when", {}).get("project"):
+        request["proposal_review"] = {"gap": "Units are unspecified", "impact": "Future exports use one unit"}
     if action != "propose":
         request["authorization"] = {"source": "conversation", "instruction": "Use the agreed unit in future."}
     return request
+
+
+@pytest.mark.parametrize("scope", [{}, {"methods": ["ccw"]}])
+def test_parent_version_check_stays_local_without_global_gap_and_impact(tmp_path, scope):
+    lib = Standards(tmp_path / "standards")
+    request = event("propose", body=body(requirement="Verify this study against parent v9", when=scope))
+    evidence = request.pop("proposal_review")
+    with pytest.raises(FreezeError, match="proposal_review"):
+        lib.change(request, base=tmp_path)
+    assert lib.list(proposed=True) == []
+    request["body"]["when"] = {"project": str(tmp_path)}
+    lib.change(request, base=tmp_path)
+    assert lib.preview("TEST-1")["proposal_review"] is None
+    global_request = event("propose", "TEST-2", body=body(when=scope))
+    lib.change(global_request, base=tmp_path)
+    assert lib.preview("TEST-2")["proposal_review"] == evidence
 
 
 def test_routine_reads_never_create_storage(tmp_path):

@@ -1,7 +1,7 @@
 ---
 name: accrelith
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
 description: Use Accrelith to accumulate reusable Standards and decision Memory, review research Protocols, and prepare validated Results for the researcher to adopt. Use it for these tasks in research and general projects.
 ---
 
@@ -17,7 +17,7 @@ Start with `accrelith-project mode TARGET` or `python ABSOLUTE_SKILL/scripts/acc
 
 - **Protocol.** Keep one Main Protocol. Investigate the literature when drafting or changing a scientific choice. Verify original sources, explain applicability and cite them beside the choice in the manuscript. Give the researcher the complete proposed edition and the scientific consequences of any change. Prepare and confirm an edition through [Research Protocols](references/protocols.md). An exploration may have its own Protocol tied to the exact parent edition.
 - **Results.** Capture the scripts, dependencies and data used. Generate fitted tables and figures from the named Run/Fit. Keep validation with the run. Show the exact candidate, differences and confirmation prompt in Codex. Answer follow-up questions about that candidate. Only the researcher's explicit adoption makes it formal or replaces the prior selection. Use the adopted results for writing and flag any observed problem on its selection. See [analysis runs and formal results](references/results.md).
-- **Standards.** Resolve requirements for the actual output. The Run supplies its methods and Protocol. Use `standards check PROJECT --output PATH -- TOOL_ARGUMENTS` to run an applicable mandatory tool on real inputs and save its receipt with the output. AI can add diagnostics and improve a tool under the same scientific requirement. Changes to applicability, thresholds, required checks and interpretation go to the researcher. See [working standards](references/standards.md).
+- **Standards.** Level 1 (general) and Level 2 (method-specific) govern future work across matching projects. Apply existing requirements first. Keep a project correction at Level 3 or in the task. Before suggesting any global change, follow the gap and impact review in [working standards](references/standards.md). Resolve requirements for the actual output. The Run supplies its methods and Protocol. Use `standards check PROJECT --output PATH -- TOOL_ARGUMENTS` to run an applicable mandatory tool on real inputs and save its receipt with the output. AI can add diagnostics and improve a tool under the same scientific requirement. Changes to applicability, thresholds, required checks and interpretation go to the researcher. See [working standards](references/standards.md).
 - **Memory.** Preserve only consequential, hard-to-recover decision rationale under the admission rule below. Ordinary progress belongs in the task context. Git tracks implementation changes.
 
 Keep the project's existing directory conventions. Store exploratory work under its exploration and prepare a formal run when the researcher selects it for formal use. Manuscripts and reports use their project directories. Prepare [a release](references/releases.md) on request. Use a review question for a real unresolved scientific choice. External literature contributions and a [research handoff](references/research-handoff.md) are available when requested. Honor a handoff already saved by the owning project.
