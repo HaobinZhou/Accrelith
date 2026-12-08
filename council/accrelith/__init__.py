@@ -1,3 +1,3 @@
 """Accrelith's shared storage and local review service."""
 
-__version__ = "1.0.2"
+__version__ = "1.0.1"

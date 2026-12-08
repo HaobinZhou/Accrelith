@@ -70,7 +70,7 @@ Accrelith 更新正式结果索引，保留上一版和本次核对记录。之�
 | **Standards · 方法** | 可以再次使用的工作方法和经过测试的检查脚本。 |
 | **Memory · 认识** | 值得保留的经验、放弃过的方向，以及当时做决定的理由。 |
 
-Accrelith 1.0.0 创建的项目使用 `accrelith:v1`。历史 OppenCouncil v5 项目继续使用 `oppencouncil:v5`，原有方案、决定和结果可以直接读取。[升级说明](docs/migration.md)
+Accrelith 1.0.1 创建的项目使用 `accrelith:v1`。历史 OppenCouncil v5 项目继续使用 `oppencouncil:v5`，原有方案、决定和结果可以直接读取。[升级说明](docs/migration.md)
 
 ## 名字的来历
 

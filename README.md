@@ -1,7 +1,7 @@
 <p align="center"><img src="council/accrelith/assets/logo.png" width="88" height="88" alt="Accrelith strata mark"></p>
 <h1 align="center">Accrelith</h1>
 <p align="center"><strong>Start the next study with what this one taught you.</strong></p>
-<p align="center"><a href="README.zh-CN.md">简体中文</a> · <a href="#get-started">Get started</a> · <a href="skills/accrelith/references/results.md">Formal results</a></p>
+<p align="center"><a href="README.zh-CN.md">Simplified Chinese</a> · <a href="#get-started">Get started</a> · <a href="skills/accrelith/references/results.md">Formal results</a></p>
 
 Accrelith is an open-source toolkit for researchers working with Codex. Codex looks up the literature, runs analyses and checks calculations. You confirm the research plan and select the formal results. The project keeps the decisions, results and methods that the next study can use.
 
@@ -17,12 +17,12 @@ Accrelith is an open-source toolkit for researchers working with Codex. Codex lo
    My Obsidian vault is "VAULT_PATH". Use this computer to review and confirm Standards.
    Install Git and uv if needed, clone the repository into a permanent folder (or use my existing checkout),
    and install the runtime and Codex skill. Bind my vault, install the bundled Obsidian plugin,
-   and start the local review service. Verify that the service is running, the vault contains
-   Standards/规范总览.base, and you can retrieve the full text of STANDARD-WRITING.
-   Give me the vault and plugin names to open in Obsidian.
+   and start the local review service. Verify that the service is running and that you can
+   retrieve the full text of STANDARD-WRITING. Find the Standards overview in the vault
+   and give me an Obsidian link that opens it.
    ```
 
-3. Reopen the vault. Under **Settings → Community plugins**, turn on community plugins and enable **Accrelith 规范** in **Installed plugins**. Under **Settings → Core plugins**, enable **Bases** if needed. In the command palette, search for **打开规范总览** to open the Standards overview. A fresh vault can have no local Standards yet. [Obsidian plugin settings](https://help.obsidian.md/community-plugins)
+3. Reopen the vault. Under **Settings → Community plugins**, turn on community plugins and search **Installed plugins** for `Accrelith`, then enable the match. Under **Settings → Core plugins**, enable **Bases** if needed. Open the overview link from your agent. You can return to the overview using the table icon in the left ribbon. A new vault may have an empty overview. [Obsidian plugin settings](https://help.obsidian.md/community-plugins)
 
 <details>
 <summary>Installation commands for the agent</summary>
@@ -46,18 +46,18 @@ On Windows, skill installation requires permission to create directory symlinks.
 
 ### Try a review in Obsidian
 
-Start a new Codex chat in your research project and say **“Use `$accrelith` to manage this project.”** Then try one of these requests.
+Start a new Codex chat in your research project and say **“Use `$accrelith` to manage this project.”** The plugin currently displays its controls in Chinese. The steps below identify them by icon or position.
 
-- **Review a Standard.** “Draft a Standard for this project that asks me to check the units on figure axes before submission. Leave it for me to review in Obsidian.” Open **打开规范总览**, select the proposal, and read its scope and wording. Choose **审阅已保存的修改** (review saved changes) to see the proposal. If you edit the wording first, **保存工作稿** (save draft) takes you to the same review. When you agree with the changes, choose **确认此版本生效** (activate this version). Ask the agent which Standard now applies to figures in this project.
-- **Review a Protocol.** “Publish the current study Protocol to my Obsidian vault for comments and give me the link.” Open the published copy under `Protocols/`. Select the passage you want to discuss and choose **添加评论** (add comment). The comment records the edition you read. Ask the agent to review your comments, revise the Protocol in the project, and bring the new edition back for confirmation.
+- **Review a Standard.** “Draft a Standard for this project that asks me to check the units on figure axes before submission. Write the proposal in English and give me its Obsidian link.” Open the proposal and use the checklist icon in the note toolbar to review the changes. To edit the wording, use the sliders icon, change the text and press the highlighted save button. When you agree with the proposed version, press the highlighted confirmation button beneath the changes. Ask the agent which Standard now applies to figures in this project.
+- **Review a Protocol.** “Publish the current study Protocol to my Obsidian vault for comments and give me the link.” Follow the link to the published copy under `Protocols/`. Select the passage you want to discuss, then click the first button next to the edition label above the text. Enter your comment and press the highlighted save button. The comment records the passage and the edition you read. Ask the agent to review your comments, revise the Protocol in the project, and bring the new edition back for confirmation.
 
 ## Select a formal result in conversation
 
 Imagine a germination study. Codex has prepared a candidate figure, and you want to check its denominator.
 
-> **You**　Did you count the seeds that never germinated?<br>
-> **Codex**　Yes. Of the 120 seeds sown, 84 germinated. The 70% in the figure comes from those counts in this run.<br>
-> **You**　Make this the final result.
+> **You** Did you count the seeds that never germinated?<br>
+> **Codex** Yes. Of the 120 seeds sown, 84 germinated. The 70% in the figure comes from those counts in this run.<br>
+> **You** Make this the final result.
 
 Accrelith updates the formal results index and keeps the previous selection and the checks for this run. When you write the report, you can trace the figure to its research plan, analysis code and original estimate.
 
@@ -70,7 +70,7 @@ Accrelith updates the formal results index and keeps the previous selection and 
 | **Standards** | Working methods and tested checks you can use again. |
 | **Memory** | Lessons worth keeping, approaches you set aside and the reasoning behind important decisions. |
 
-Accrelith 1.0.0 creates projects with the `accrelith:v1` marker. Existing OppenCouncil v5 projects keep `oppencouncil:v5` and their original plans, decisions and results. [Upgrade guide](docs/migration.md)
+Accrelith 1.0.1 creates projects with the `accrelith:v1` marker. Existing OppenCouncil v5 projects keep `oppencouncil:v5` and their original plans, decisions and results. [Upgrade guide](docs/migration.md)
 
 ## The name
 
