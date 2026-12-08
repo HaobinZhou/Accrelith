@@ -14,7 +14,7 @@ from .project import read_metadata
 from .project_format import FORMATS
 from .project_registry import read_table, relative_path
 from .project_transaction import pending_stage
-from .standards import CURRENT, encode, execution, labels
+from .standards import AVAILABLE, encode, execution, labels
 from .store import MAX_JSON, FreezeError, ordinary_file
 
 
@@ -96,7 +96,7 @@ def resolve(library, facts, *, confirmed_settings=None):
            SELECT 1 FROM json_each(g.value) alias JOIN json_each(:fields) col ON alias.value=col.value))
     """
     matches, storage_conflicts = [], []
-    with library.connect() as db:
+    with library.connect(bundled=True) as db:
         db.create_function("within_workspace", 2, lambda root, scope: Path(root).is_relative_to(scope))
         params = {
             "root": facts["project"],
@@ -105,12 +105,13 @@ def resolve(library, facts, *, confirmed_settings=None):
             "methods": encode(facts["methods"]),
             "fields": encode(facts["fields"]),
         }
-        sql = CURRENT + " AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.id=r.id)" + predicates
+        sql = AVAILABLE + " AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.id=r.id)" + predicates
         for row in db.execute(sql + " ORDER BY r.id", params):
             body = json.loads(row["body"])
             matches.append(
                 {
                     "id": row["id"],
+                    "source": row["source"],
                     "version": row["version"],
                     "level": evidence_contracts.layer(body["when"]),
                     "execution": execution(row["id"], body),

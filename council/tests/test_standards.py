@@ -69,6 +69,46 @@ def test_routine_reads_never_create_storage(tmp_path):
     assert library.list() == [] and not library.directory.exists()
 
 
+def test_public_authoring_lookup_without_a_vault_and_local_precedence(tmp_path, monkeypatch, capsys):
+    directory = tmp_path / "library"
+    monkeypatch.setenv("ACCRELITH_STANDARDS_DIR", str(directory))
+    lib = Standards()
+    identifier = "STANDARD-WRITING"
+    project = tmp_path / "project"
+    create(project, project_type="general")
+
+    def cli(*args):
+        assert main(["standards", *args]) == 0
+        return json.loads(capsys.readouterr().out)
+
+    released, = cli("search", identifier.lower())
+    assert released["source"] == "bundled" and released["version"] == 1
+    matched, = cli("resolve", str(project), "--kind", "standard")["applicable"]
+    assert matched["requirement"] == released["body"]["requirement"]
+    assert matched["revision_sha256"] == released["revision_sha256"]
+    assert cli("resolve", str(project), "--kind", "table")["applicable"] == []
+    assert cli("search", "--proposed", identifier) == [] and cli("history", identifier) == []
+    assert not directory.exists()
+
+    local = body(when={"kinds": ["standard"]}, requirement="A local writing convention.")
+    lib.change(event("propose", identifier, body=local), base=tmp_path)
+    assert cli("search", identifier) == [released]
+    lib.change(event("adopt", identifier, version=1), base=tmp_path)
+    override, = cli("search", identifier)
+    assert override["source"] == "vault" and override["body"]["requirement"] == local["requirement"]
+    assert cli("resolve", str(project), "--kind", "standard")["applicable"][0]["source"] == "vault"
+
+    draft = lib.vault.draft(identifier)
+    moved = draft.rename(tmp_path / "temporarily-missing.md")
+    assert cli("search", identifier) == []
+    result = activation.resolve(lib, activation.context(project, kind="standard"))
+    assert not result["applicable"] and result["conflicts"][0]["id"] == identifier
+    moved.rename(draft)
+    lib.change(event("retire", identifier, version=2), base=tmp_path)
+    assert cli("search", identifier) == []
+    assert cli("resolve", str(project), "--kind", "standard")["applicable"] == []
+
+
 def test_authority_proposals_dedup_and_evolution(tmp_path):
     lib = Standards(tmp_path / "standards")
     write = lambda request: lib.change(request, base=tmp_path)  # noqa: E731

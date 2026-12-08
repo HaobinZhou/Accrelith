@@ -6,7 +6,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from .standards import encode, sha
+from .standards import CURRENT, encode, sha
 from .store import FreezeError
 
 SCHEMA = """
@@ -16,6 +16,29 @@ CREATE TABLE issues (id TEXT, body TEXT, reason TEXT);
 CREATE TABLE witnesses (id TEXT, digest TEXT, PRIMARY KEY(id,digest));
 CREATE TABLE meta (source TEXT, signature TEXT);
 """
+
+
+def include_bundled(db):
+    """Expose the published rule for task lookup, without adding a vault revision or cache entry."""
+    from .standard_properties import unpack
+
+    path = Path(__file__).with_name("public_standards") / "STANDARD-WRITING.md"
+    raw = path.read_text(encoding="utf-8").encode("utf-8")
+    body, metadata = unpack(raw, path.stem)
+    version = metadata["发布版本"]
+    digest = sha(raw)
+    db.execute("CREATE TEMP TABLE bundled AS SELECT * FROM revisions WHERE 0")
+    db.execute(
+        "INSERT INTO bundled VALUES (?, ?, 'active', ?, ?, ?)",
+        (path.stem, version, encode(body), digest, sha(encode([path.stem, version, digest]).encode())),
+    )
+    db.execute(f"""
+        CREATE TEMP VIEW available_standards AS
+        SELECT local.*, 'vault' AS source FROM ({CURRENT}) local
+        UNION ALL
+        SELECT b.*, 'bundled' AS source FROM bundled b
+        WHERE NOT EXISTS (SELECT 1 FROM revisions v WHERE v.id=b.id AND v.state!='proposed')
+    """)
 
 
 def open_cache(path):

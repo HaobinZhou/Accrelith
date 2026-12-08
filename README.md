@@ -34,6 +34,8 @@ uv run --python 3.12 scripts/install.py --python 3.12 --skill-dir "$HOME/.agents
 
 Open Codex in your research project and say “Use `$accrelith` to manage this project.” Existing installations can keep their current skill directory. Windows needs permission to create directory symlinks.
 
+Read the [Standard for writing Standards](council/accrelith/public_standards/STANDARD-WRITING.md) directly after cloning. After installation, run `python skills/accrelith/scripts/accrelith.py standards search STANDARD-WRITING` from the checkout to retrieve its full text. It works without an Obsidian vault.
+
 Accrelith 1.0.0 creates projects with the `accrelith:v1` marker. Existing OppenCouncil v5 projects keep `oppencouncil:v5` and their original plans, decisions and results. [Upgrade guide](docs/migration.md)
 
 ## The name

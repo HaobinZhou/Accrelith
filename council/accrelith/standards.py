@@ -23,6 +23,7 @@ SELECT r.* FROM revisions r JOIN (
     SELECT id, MAX(version) AS version FROM revisions WHERE state != 'proposed' GROUP BY id
 ) effective USING(id,version) WHERE r.state='active'
 """
+AVAILABLE = "SELECT r.* FROM available_standards r WHERE 1=1"
 PENDING = """
 SELECT r.* FROM revisions r WHERE state='proposed' AND version=(
     SELECT MAX(version) FROM revisions WHERE id=r.id)
@@ -196,8 +197,12 @@ class Standards:
             yield rows, db
 
     @contextmanager
-    def connect(self):
+    def connect(self, *, bundled=False):
+        from .standard_index import include_bundled
+
         with self._indexed_catalog() as (_, db):
+            if bundled:
+                include_bundled(db)
             yield db
 
     def chains(self):
@@ -210,11 +215,11 @@ class Standards:
                 issues[r["id"]] = " / ".join(filter(None, [issues.get(r["id"]), r["reason"]]))
             return history, issues
 
-    def list(self, query="", *, history=None, proposed=False):
+    def list(self, query="", *, history=None, proposed=False, bundled=False):
         if history is not None:
             return self._chain(key(history), allow_missing_draft=True)
-        with self.connect() as db:
-            command = PENDING if proposed else CURRENT
+        with self.connect(bundled=bundled and not proposed) as db:
+            command = PENDING if proposed else AVAILABLE if bundled else CURRENT
             db.create_function("fold", 1, str.casefold)
             hits = db.execute(
                 command + " AND instr(fold(r.id || r.body),?) AND NOT EXISTS "

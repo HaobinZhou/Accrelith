@@ -19,7 +19,7 @@ from .store import FreezeError
 def parser():
     cli = argparse.ArgumentParser(prog="accrelith-project standards")
     op = cli.add_subparsers(dest="op", required=True)
-    search = op.add_parser("search", help="Search active standards or pending proposals")
+    search = op.add_parser("search", help="Search bundled and vault standards, or local proposals")
     search.add_argument("query", nargs="?", default="")
     search.add_argument("--proposed", action="store_true")
     op.add_parser("history").add_argument("id")
@@ -148,7 +148,7 @@ def main(argv=None):
             result = lib.preview(args.id)
         elif args.op in {"search", "history"}:
             result = (
-                lib.list(args.query, proposed=args.proposed)
+                lib.list(args.query, proposed=args.proposed, bundled=True)
                 if args.op == "search"
                 else lib.list(history=args.id)
             )

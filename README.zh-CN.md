@@ -34,6 +34,8 @@ uv run --python 3.12 scripts/install.py --python 3.12 --skill-dir "$HOME/.agents
 
 在自己的研究项目里打开 Codex，说「用 `$accrelith` 管理这个项目」。已有安装可以沿用原来的 Skill 目录。Windows 需要允许创建目录符号链接。
 
+拉取仓库后即可阅读[写作 Standard](council/accrelith/public_standards/STANDARD-WRITING.md)。按上一步安装后，在仓库目录运行 `python skills/accrelith/scripts/accrelith.py standards search STANDARD-WRITING` 即可检索全文，无需配置 Obsidian。
+
 Accrelith 1.0.0 创建的项目使用 `accrelith:v1`。历史 OppenCouncil v5 项目继续使用 `oppencouncil:v5`，原有方案、决定和结果可以直接读取。[升级说明](docs/migration.md)
 
 ## 名字的来历
