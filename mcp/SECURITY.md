@@ -1,14 +1,6 @@
 # Security
 
-The authoritative exposure and authentication rules are the registered
-[README contracts](README.md#gpt-能看到哪些文件). This server is intended for
-one local owner. Only exact project roots in the local registration file are
-accessible; a missing or invalid file disables project access. Governance document bodies can contain sensitive information;
-the file allowlist does not redact their contents. The optional Discussion tools
-also expose their text bodies. Discussion writes are limited to its documents and index. Separately enabled Freeze tools
-allow discussion, option and candidate edits only for explicitly allowed projects; AI cannot
-confirm or overwrite effective definitions. Neither write path executes document text.
-Skill guides expose only the installed entry and named references; they grant no project file access.
+Accrelith MCP reads the visible files of the bound Obsidian vault, including drafts and attachments. The vault binding and any excluded directories are controlled locally. The HTTP transport requires owner consent for `obsidian:read`. The stdio transport uses the local account or its configured tunnel. The server exposes four read-only tools. [Access and authentication](README.md)
 
 For a suspected authorization bypass or unintended file disclosure, use the
 repository's private vulnerability reporting feature if enabled. If no private

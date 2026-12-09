@@ -1,4 +1,4 @@
-# Accrelith 安装升级与 v5 项目迁移
+# Accrelith 安装升级与项目迁移
 
 ## 从 OppenCouncil 升级
 
@@ -9,6 +9,7 @@ Accrelith 从独立仓库的 1.0.0 开始发布。旧 OppenCouncil 安装请在�
 | 目的 | 操作 | 是否改变项目治理格式 |
 | --- | --- | --- |
 | 使用 Accrelith 1.0.0 的工作台、MCP 和 Skill | 更新产品源码、安装锁定依赖、接入 Skill、重启原服务 | 新建项目使用 Accrelith v1。已有项目继续由原治理者处理。 |
+| 让一个 OppenCouncil v5 科研项目采用 Accrelith v1 原生 Protocol 与 Results | 预览并确认该项目的 `migrate-v1` 计划，再应用到同一项目 | 切换为 `accrelith:v1` 和 `protocol-results`。 |
 | 让某个旧项目采用 v5 调查、证据、产出规格等流程 | 对该项目单独执行 `upgrade-v5 --check`，确认计划后执行 `--apply` | 是；仅针对明确选定并获准迁移的项目。 |
 | 从早期独立 Council／MCP／academic-skills 仓库改用统一仓库 | 按本文后半部分核对源码、链接和服务入口 | 本身不会迁移项目。 |
 
@@ -25,11 +26,58 @@ uv run --python 3.12 scripts/install.py --python 3.12 --skill-dir "$HOME/.codex/
 
 已经安装 MCP 时，在安装命令中加 `--with-mcp`；仅安装 skill 时用 `--skills-only`。不要为更新临时更换安装目录，或覆盖本地修改／历史分叉。Git checkout 的受支持更新器也可用统一 skill 的 `scripts/update_skill.py --apply`，随后仍需运行产品安装器刷新依赖。
 
-安装会接入 `accrelith`、`oppen-project-steward`、`stepwise-r-project` 三个名称。两个兼容入口不再各自维护完整的新规则，但保留旧项目的原 helper。源码和依赖更新后，按原有进程管理方式重启 Council 与已安装的 MCP，继续使用原站点、端口、外部地址、MCP 配置、项目允许列表及 OAuth 状态。
+安装会接入 `accrelith`、`oppen-project-steward`、`stepwise-r-project` 三个名称。两个兼容入口不再各自维护完整的新规则，但保留旧项目的原 helper。源码和依赖更新后，按原有进程管理方式重启 Council 与已安装的 MCP，继续使用原站点、端口和外部地址。MCP 读取绑定的 Obsidian 仓库。旧 HTTPS 连接需要重新授权 `obsidian:read` 并刷新工具。
 
-用 `accrelith --version` 核对安装版本，再检查运行中的服务和原客户端能否读取已授权项目。以下迁移步骤仅适用于研究者明确选择升级治理格式的项目。
+用 `accrelith --version` 核对安装版本，再检查运行中的服务和原客户端能否读取已发布到 Obsidian 的方案或规范。以下迁移步骤仅适用于研究者明确选择升级治理格式的项目。
 
 ZIP 安装不具备 Git 快进更新能力：将新源码包解压到新的固定软件目录，按后面的“已安装的 skill”及“已运行的 Council 与 MCP”调整链接和服务入口，保留外置运行状态。不要把真实项目、凭据或运行目录复制进发布源码包。
+
+## 将一个 OppenCouncil v5 科研项目切换到 Accrelith v1
+
+这是一项由研究者为**单个科研项目**选择的一次性操作。安装软件后，已有项目仍按原标记打开。以下命令在包含 `migrate-v1` 的 Accrelith 源码目录运行，可先执行 `uv run --project council accrelith-project migrate-v1 --help` 检查本机入口。
+
+### 查看原项目并预览
+
+把下面两个示例路径替换为实际路径。计划文件放在项目以外，父目录须已存在，文件名须尚未使用。
+
+```sh
+project="/absolute/path/to/study"
+plan="/absolute/path/outside-study/accrelith-v1-plan.json"
+uv run --project council accrelith-project mode "$project"
+uv run --project council accrelith-project migrate-v1 "$project" --check --plan "$plan"
+```
+
+来源应为 `governor=oppencouncil`、`generation=5`、`project_type=research`。检查会显示原工作流、目标 `protocol-results`、保留的历史登记与已有正式结果，以及每个拟写入文件。检查只读项目。自定义工作台或 MCP 配置可以使用下节 v5 迁移命令中的 `--council-directory`、`--mcp-root`、`--mcp-config`，检查与应用使用同一组连接参数。未接入 MCP 的项目可以直接迁移。
+
+| v5 项目的原状态 | 切换后如何接续 |
+| --- | --- |
+| `registered-files` | 原表格登记、已确认的 Freeze 定义、讨论、Audit 和 Decision Memory 保留在原位置，可从 `index` 或原记录查阅。首次使用原生工作流时，依据原有定义及文献整理 Main Protocol，交研究者确认。历史登记本身不会产生新的正式结果。 |
+| 已使用 `protocol-results` | 原 Protocol 版次、待审稿、Run/Fit、验证、已采纳结果及其确认记录继续有效。可以从原有版本继续分析。若有迁移前展示但尚未敲定的结果，请用新入口重新展示候选。 |
+
+### 研究者同意后应用并核对
+
+研究者可以在 Codex 会话中确认迁移这个项目。使用刚审阅的计划执行，随后核对工作流与科学状态。
+
+```sh
+uv run --project council accrelith-project migrate-v1 "$project" --apply --plan "$plan"
+uv run --project council accrelith-project mode "$project"
+uv run --project council accrelith-project protocol current "$project"
+uv run --project council accrelith-project results index "$project"
+uv run --project council accrelith-project validate "$project"
+```
+
+`mode` 应返回 `accrelith`、代际 `1` 和 `protocol-results`。原来只有文件登记的项目可以看到 `protocol current` 为 `null`、`results index` 的 `current` 为空。要接续这类项目，先用 `index` 找到原口径和结果登记。整理 Main Protocol 时，引用原定义的编号和版次，把仍待决定的事项标出来。下面以带有 `council_protocol` 和 `protocol_edition` 的项目稿件 `Protocol/main.md` 为例。
+
+```sh
+uv run --project council accrelith-project index "$project"
+uv run --project council accrelith-project protocol prepare "$project" Protocol/main.md
+```
+
+研究者看过全文并确认后，该版方案才生效。需要正式采纳某项结果时，展示具体候选，等研究者明确说“把这个定为最终结果”后再采纳。迁移授权只适用于治理格式。[Protocol 操作](../skills/accrelith/references/protocols.md) · [正式结果操作](../skills/accrelith/references/results.md)
+
+注册表和 Memory 保留原路径。在根目录布局中，事务将受管文件的校验基线从 `.oppencouncil-state.json` 切换到 `.accrelith-state.json`。命名空间布局沿用原注册表目录。工作台继续使用同一项目登记，重新打开项目即可进入 Results。需要在 MCP 中阅读方案时，将该版方案发布到绑定仓库，在 `Protocols/` 中核对版次和正文。
+
+若 `blockers` 非空，请先处理提示并生成一份新计划。例如，旧报告占用结果目录的 `current.md`，或 `runs/` 下有未登记的旧文件时，先核实其来源，保留原件并协调登记和路径。迁移不会覆盖这些内容。治理输入或组件能力在预览后改变时，重新预览。成功计划可以安全重放。中断时保留事务目录，运行 `validate` 恢复，再用 `mode` 核对实际代际。
 
 ## 项目从 v3/v4 迁移到 v5
 
@@ -37,7 +85,7 @@ ZIP 安装不具备 Git 快进更新能力：将新源码包解压到新的固�
 
 直接支持原生 Stepwise／Steward v3/v4 的两种布局，保留原注册入口位置。v2 或非标准旧 Markdown／Freeze 导入先使用原有流程完成语义整理；不要把旧记录标成 v4 来绕过检查。
 
-先升级统一 skill 和 Council。如果项目已连接 MCP，也先升级对应 MCP。检查会探测已登记的 HTTP 服务；旧进程、不可用服务或不支持 v5 都会阻塞应用。stdio 探测启动的是新进程，不能证明已有客户端会话已经重载，需要重新连接客户端。没有 MCP 连接的项目不要求安装 MCP。
+先升级统一 Skill 和 Council。检查会核实已登记的治理服务是否支持目标格式。1.1.0 的 MCP 只读取 Obsidian 仓库，项目迁移可独立完成。
 
 确认实际的 Council 站点目录以及 MCP 代码／配置位置。默认布局可以省略连接参数；自定义布局必须明确提供，避免探测到别的站点或一份空配置。期间暂停该项目的并发编辑，以便检查与应用面对同一份内容。
 
@@ -138,7 +186,7 @@ uv run --project council python skills/accrelith/scripts/accrelith.py validate "
 源码合并不要求立即切换服务。先安装并验收新 checkout，再安排一次受控重启；重启前后核对端口、项目登记及权限。
 
 - Council：通过 `--directory /absolute/existing/site` 或 `OPPEN_COUNCIL_DIRECTORY` 指向原站点目录，直接复用 `projects.local.json`。停止旧进程后用新环境在相同目录启动，保持原 host、port、public-origin、认证方式和 legacy-project 设置。不要启动第二个独立登记表来替代旧站点。
-- MCP：启动 `mcp/run.py --config /absolute/existing/config.local.json serve`，即使只使用 `.env` 也指定同目录的该路径。这样继续读取原 `.env`、项目列表和 OAuth 状态。已有进程管理器需把 Python/入口改为新 `mcp/` 路径；不要并行启动占用同一端口的实例。
+- MCP：启动 `mcp/run.py --config /absolute/existing/config.local.json serve`，即使只使用 `.env` 也指定同目录的该路径。这样沿用原 `.env` 和 OAuth 状态。核对服务当前读取的仓库可在同一配置下运行 `run.py vault`。已有进程管理器需把 Python/入口改为新 `mcp/` 路径；不要并行启动占用同一端口的实例。
 - `OPPEN_SKILL_ROOT` 若显式指向旧源码，改为新仓库的 `skills/`；未设置时优先读取新仓库自带技能。权限和项目允许列表独立保留。
 - 冻结记录始终位于研究项目中，不随软件迁移。原有 Memory 文件保持不动。
 

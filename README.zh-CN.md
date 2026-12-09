@@ -44,6 +44,19 @@ Windows 需要允许创建目录符号链接。桌面插件通过环境变量 `A
 
 </details>
 
+### 在 ChatGPT 中读取 Standard 和 Protocol
+
+可选的 MCP 让 ChatGPT 以只读方式访问绑定仓库中可见的笔记和附件。请本地 Agent 安装 MCP 组件、核对仓库绑定，并通过 HTTPS 与 OAuth 或 Secure MCP Tunnel 接入 ChatGPT。[MCP 接入说明](mcp/README.zh-CN.md)
+
+- **读一条 Standard。** 让 ChatGPT 在 `Standards/` 里按标题查找规范，打开全文，再按确认记录核对当前生效的版本。
+- **读一份 Protocol。** 先将研究方案发布到 Obsidian，再让 ChatGPT 打开 `Protocols/` 下对应研究的笔记，报告正文标注的版次和审阅状态，摘出研究问题。长文可以逐页读到末尾。
+
+原来使用 `project` HTTPS 连接的用户可以沿用原地址。更新并重启 MCP 服务后，在 ChatGPT 中重新连接账户，确认 `obsidian:read` 授权，再到插件设置点「刷新工具」。刷新后有四个工具，分别是 `list_files`、`search`、`read_file` 和 `fetch`。
+
+### 在第二台电脑上使用同一个笔记仓库
+
+在两台电脑上分别打开「设置 → 同步 → 仓库配置同步」，开启已安装的第三方插件和已启用的第三方插件列表这两项同步。等第一台上传完成、第二台下载完成后，在第二台重启 Obsidian。此前装过旧版 Accrelith 的用户，在第一台电脑更新代码并重新运行插件安装命令，Sync 就会把打包好的插件传过去。负责处理规范确认的电脑还需要安装 Accrelith，并绑定这个仓库作为审阅主机。[Obsidian 同步设置](https://help.obsidian.md/sync/settings)
+
 ### 在 Obsidian 里完成第一次审阅
 
 在研究项目里新开一个 Codex 对话，告诉它「用 `$accrelith` 管理这个项目」。然后可以试一次实际审阅。
@@ -70,10 +83,10 @@ Accrelith 更新正式结果索引，保留上一版和本次核对记录。之�
 | **Standards · 方法** | 可以再次使用的工作方法和经过测试的检查脚本。 |
 | **Memory · 认识** | 值得保留的经验、放弃过的方向，以及当时做决定的理由。 |
 
-Accrelith 1.0.1 创建的项目使用 `accrelith:v1`。历史 OppenCouncil v5 项目继续使用 `oppencouncil:v5`，原有方案、决定和结果可以直接读取。[升级说明](docs/migration.md)
+Accrelith 1.1.0 创建的项目使用 `accrelith:v1`。历史 OppenCouncil v5 项目继续使用 `oppencouncil:v5`，原有方案、决定和结果可以直接读取。需要原生 Protocol 与 Results 时，可单独迁移选定的 v5 科研项目。[升级说明](docs/migration.md)
 
 ## 名字的来历
 
 *Accretion* 是吸积，*lithos* 是石头。天体在吸积中增长，一套研究方法也在一次次工作中逐渐成形。*Intelligence through accumulation.* 智能源于积累。
 
-[工作台](council/README.md) · [MCP 接入](mcp/README.md) · [Skill](skills/accrelith/SKILL.md) · [MIT 许可证](LICENSE)
+[工作台](council/README.md) · [MCP 接入](mcp/README.zh-CN.md) · [Skill](skills/accrelith/SKILL.md) · [MIT 许可证](LICENSE)

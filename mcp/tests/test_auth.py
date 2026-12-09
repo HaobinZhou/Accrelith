@@ -18,8 +18,9 @@ def test_discovery_and_unauthenticated_denial(client, settings):
     metadata = client.get("/.well-known/oauth-authorization-server").json()
     assert metadata["issuer"] == settings.public_url
     assert metadata["code_challenge_methods_supported"] == ["S256"]
-    assert metadata["scopes_supported"] == resource["scopes_supported"] == ["governance:read"]
-    for path in ["/mcp", "/files/arbitrary/secret.txt"]:
+    assert metadata["scopes_supported"] == resource["scopes_supported"] == [SCOPE]
+    assert client.get("/files/arbitrary/secret.txt").status_code == 404
+    for path in ["/mcp"]:
         response = client.get(path)
         assert response.status_code == 401
         assert "oauth-protected-resource" in response.headers["www-authenticate"]
@@ -47,19 +48,12 @@ def test_pkce_flow_and_authenticated_mcp(client, method):
     assert init["result"]["serverInfo"]["name"] == "Accrelith MCP"
     tools = rpc(client, access, "tools/list")["result"]["tools"]
     assert {t["name"] for t in tools} == {
-        "list_projects",
-        "refresh_projects",
-        "project_overview",
-        "list_files",
-        "read_file",
-        "search",
-        "fetch",
-        "get_skill_guide",
+        "list_files", "read_file", "search", "fetch",
     }
     assert all(t["annotations"]["readOnlyHint"] for t in tools)
     assert all(t["securitySchemes"] == [{"type": "oauth2", "scopes": [SCOPE]}] for t in tools)
     assert all(t["_meta"]["securitySchemes"] == t["securitySchemes"] for t in tools)
-    result = rpc(client, access, "tools/call", {"name": "list_projects", "arguments": {}})["result"]
+    result = rpc(client, access, "tools/call", {"name": "list_files", "arguments": {}})["result"]
     assert not result.get("isError")
 
 
@@ -235,8 +229,8 @@ def test_broad_scope_upgrade_revokes_all_old_grants_and_preserves_password(clien
     )
     response, _ = begin(client, register(client))
     page = client.get(response.headers["location"])
-    assert "治理文件" in page.text and "governance:read" in page.text
-    assert "数据、源码、Results、Deliverables、Audit、README" in page.text
+    assert "Obsidian" in page.text and SCOPE in page.text
+    assert "只读" in page.text
 
 
 def test_mcp_trailing_slash_never_redirects_or_bypasses_auth(client):
@@ -284,3 +278,34 @@ def test_http_diagnostics_do_not_log_credentials_content_or_file_paths(client, c
     assert "private-project" not in str(messages) and "untrusted.example" not in str(messages)
     assert '"route": "/files/*"' in messages[1]
     assert '"mcp_slash_alias": true' in messages[2]
+
+
+def test_governance_client_needs_new_vault_consent_at_same_endpoint(client, settings):
+    credentials = register(client)
+    issued = token(client, credentials)
+    store = client.app.state.provider.store
+    for kind, field in [("access", "access_token"), ("refresh", "refresh_token")]:
+        key = digest(issued[field])
+        old = store.get(kind, key)
+        store.put(kind, key, {**old, "scopes": ["governance:read", "discussion:write"]})
+    old_client = store.get("client", credentials["client_id"])
+    store.put("client", credentials["client_id"], {**old_client, "scope": "governance:read discussion:write"})
+    store.put("meta", "access_scope", "governance:read")
+    provider = OAuthProvider(settings)
+    assert asyncio.run(provider.verify_token(issued["access_token"])) is None
+    assert asyncio.run(provider.load_refresh_token(None, issued["refresh_token"])) is None
+    legacy_request = "governance:read discussion:write"
+    for registration, denied_scope in [(register(client), legacy_request), (credentials, "freeze:write")]:
+        refused, _ = begin(client, registration, scope=denied_scope)
+        assert parse_qs(urlsplit(refused.headers["location"]).query)["error"] == ["invalid_scope"]
+    redirect, _ = begin(client, credentials, scope=legacy_request)
+    page = client.get(redirect.headers["location"])
+    assert page.status_code == 200 and "已停用的项目权限" in page.text and SCOPE in page.text
+    assert "discussion:write" not in page.text
+    form = login_code(client, credentials, scope=legacy_request)
+    exchange = client.post("/token", data=form)
+    assert exchange.status_code == 200
+    replacement = exchange.json()
+    assert replacement["scope"] == SCOPE
+    response = rpc(client, replacement["access_token"], "tools/call", {"name": "list_files"})
+    assert response["result"]["structuredContent"]["vault"] == "Council"

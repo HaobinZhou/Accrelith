@@ -54,6 +54,13 @@ def link_editions(archive, old_hash, new_hash):
         atomic_write(path, content)
 
 
+def bound_vault(library):
+    vault = safe_dir(library.vault.root.parent)
+    if not library.configured or not (vault / ".obsidian").is_dir():
+        raise FreezeError("The bound Council Obsidian vault is unavailable")
+    return vault
+
+
 def publish(project, source, *, project_title=None, previous=None, library=None):
     project = Path(project).resolve(strict=True)
     if context(project, kind="protocol")["domain"] != "research":
@@ -70,9 +77,7 @@ def publish(project, source, *, project_title=None, previous=None, library=None)
         raise FreezeError("Use a visible, Obsidian-compatible Protocol filename")
 
     lib = library if library is not None else Standards()
-    vault = safe_dir(lib.vault.root.parent)
-    if not lib.configured or not (vault / ".obsidian").is_dir():
-        raise FreezeError("The bound Council Obsidian vault is unavailable")
+    vault = bound_vault(lib)
     base = safe_dir(vault / "Protocols")
     target = safe_destination(vault, f"Protocols/{label}/{source.name}")
     with file_lock(lib.directory / ".vault-write.lock"):
@@ -117,10 +122,17 @@ def publish(project, source, *, project_title=None, previous=None, library=None)
 
 
 def main(argv=None):
+    from . import protocol_comments as comments
     from . import protocol_editions as editions
 
     cli = argparse.ArgumentParser(prog="accrelith-project protocol")
     operations = cli.add_subparsers(dest="operation", required=True)
+    command = operations.add_parser("comments", help="Read Protocol comments and reply targets")
+    command.add_argument("protocol_id")
+    command = operations.add_parser("reply", help="Post a Codex reply under an exact Obsidian comment")
+    command.add_argument("protocol_id")
+    command.add_argument("comment_id", help="ID of the specific message being answered")
+    command.add_argument("--text", help="Reply body (default: read from stdin)")
     command = operations.add_parser("publish")
     command.add_argument("project", type=Path)
     command.add_argument("source", help="Project-relative path of the review manuscript")
@@ -142,7 +154,12 @@ def main(argv=None):
             )
     args = cli.parse_args(argv)
     try:
-        if args.operation == "publish":
+        if args.operation == "comments":
+            result = comments.list_comments(Standards(), args.protocol_id)
+        elif args.operation == "reply":
+            text = args.text if args.text is not None else sys.stdin.read()
+            result = comments.reply(Standards(), args.protocol_id, args.comment_id, text)
+        elif args.operation == "publish":
             result = publish(
                 args.project, args.source, project_title=args.project_title, previous=args.previous
             )

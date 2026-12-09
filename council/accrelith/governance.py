@@ -123,16 +123,19 @@ def parser():
     project_type.add_argument("project", type=Path)
     project_type.add_argument("--set", choices=["research", "general"])
     project_type.add_argument("--reason")
-    upgrade = commands.add_parser("upgrade-v5")
-    upgrade.add_argument("project", type=Path)
-    mode = upgrade.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--check", action="store_true")
-    mode.add_argument("--apply", action="store_true")
-    upgrade.add_argument("--plan", type=Path)
-    upgrade.add_argument("--project-type", choices=["research", "general"])
-    upgrade.add_argument("--council-directory", type=Path)
-    upgrade.add_argument("--mcp-root", type=Path)
-    upgrade.add_argument("--mcp-config", type=Path)
+    for name, help_text in (("upgrade-v5", "Convert a v3/v4 project to OppenCouncil v5"),
+                            ("migrate-v1", "Move a v5 research project to Accrelith v1 Protocol/Results")):
+        upgrade = commands.add_parser(name, help=help_text)
+        upgrade.add_argument("project", type=Path)
+        mode = upgrade.add_mutually_exclusive_group(required=True)
+        mode.add_argument("--check", action="store_true")
+        mode.add_argument("--apply", action="store_true")
+        upgrade.add_argument("--plan", type=Path)
+        if name == "upgrade-v5":
+            upgrade.add_argument("--project-type", choices=["research", "general"])
+        upgrade.add_argument("--council-directory", type=Path)
+        upgrade.add_argument("--mcp-root", type=Path)
+        upgrade.add_argument("--mcp-config", type=Path)
     return root
 
 
@@ -316,8 +319,12 @@ def main(argv=None):
                     if args.specification:
                         payload["specification"] = read_input(args.specification)
                 result = service.register(payload, replace=args.replace)
-        elif args.command == "upgrade-v5":
-            from . import capabilities, migration
+        elif args.command in {"upgrade-v5", "migrate-v1"}:
+            from . import capabilities
+            if args.command == "migrate-v1":
+                from . import migration_v1 as migration
+            else:
+                from . import migration
 
             target = args.project.expanduser().resolve(strict=True)
             plan_path = args.plan.expanduser().absolute() if args.plan else None
@@ -332,7 +339,8 @@ def main(argv=None):
                 mcp_config=args.mcp_config,
             )
             if args.check:
-                result = migration.check(target, versions, project_type=args.project_type).public()
+                options = {"project_type": args.project_type} if args.command == "upgrade-v5" else {}
+                result = migration.check(target, versions, **options).public()
                 # Exclusive creation prevents overwriting an earlier reviewed plan.
                 if plan_path:
                     with plan_path.open("x", encoding="utf-8") as handle:
@@ -340,7 +348,7 @@ def main(argv=None):
                         handle.write("\n")
                 print(json.dumps(result, ensure_ascii=False, indent=2))
                 return 2 if result["blockers"] else 0
-            if args.project_type:
+            if getattr(args, "project_type", None):
                 raise FreezeError("Choose project type during --check; --apply uses the saved plan")
             raw = ordinary_file(plan_path, 16 * 1024 * 1024)
             if raw is None:

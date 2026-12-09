@@ -3,15 +3,9 @@
 from pathlib import Path
 
 import pytest
-from mcp.server.fastmcp.exceptions import ToolError
-from starlette.testclient import TestClient
 
-from oppenproject.auth import FREEZE_READ, FREEZE_WRITE, SCOPE
 from oppenproject.catalog import AccessDenied, Catalog
 from oppenproject.freeze import Freezes
-from oppenproject.server import create_app, create_mcp
-
-from .conftest import rpc, token
 
 
 def freeze_project(settings, skill="stepwise-r-project", version=3):
@@ -29,69 +23,6 @@ def freeze_project(settings, skill="stepwise-r-project", version=3):
     catalog = Catalog(settings)
     catalog.refresh(force=True)
     return catalog, next(iter(catalog.projects))
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("skill", ["stepwise-r-project", "oppen-project-steward"])
-@pytest.mark.parametrize("version", [3, 4])
-async def test_legacy_projects_remain_readable_but_old_write_tools_are_removed(settings, skill, version):
-    catalog, pid = freeze_project(settings, skill, version)
-    settings.transport = "stdio"
-    mcp = create_mcp(settings, catalog)
-    adapter = Freezes(catalog)
-    store = adapter.store(pid)
-    store.add_questions(
-        [{"title": "Existing decision", "why": "Existing context"}], request_id="local-create", actor="codex"
-    )
-    before = store.snapshot()
-    tools = {tool.name for tool in await mcp.list_tools()}
-    assert {"freeze_snapshot", "freeze_read_question", "council_submit_evidence", "council_comment"} <= tools
-    removed = {"freeze_add_questions", "freeze_change_question", "freeze_change_group"}
-    assert not removed & tools
-    for name in removed:
-        with pytest.raises(ToolError):
-            await mcp.call_tool(name, {"project_id": pid})
-    result = await mcp.call_tool("freeze_read_question", {"project_id": pid, "question_id": "F-000001"})
-    assert result[1]["title"] == "Existing decision"
-    with pytest.raises(AccessDenied, match="upgrade-v5"):
-        adapter.submit_evidence(pid, "A suggestion", [], [], "external-create")
-    assert store.snapshot() == before
-
-
-@pytest.mark.parametrize("skill", ["stepwise-r-project", "oppen-project-steward"])
-def test_oauth_freeze_scopes_are_separate_from_governance(settings, skill):
-    freeze_project(settings, skill)
-    app = create_app(settings)
-    app.state.catalog.refresh()
-    pid = next(iter(app.state.catalog.projects))
-    with TestClient(app, base_url=settings.public_url, follow_redirects=False) as client:
-        access = token(client)["access_token"]
-        listed = rpc(client, access, "tools/list")["result"]["tools"]
-        by_name = {tool["name"]: tool for tool in listed}
-        assert by_name["freeze_snapshot"]["securitySchemes"][0]["scopes"] == [SCOPE, FREEZE_READ]
-        assert by_name["council_comment"]["securitySchemes"][0]["scopes"] == [
-            SCOPE,
-            FREEZE_READ,
-            FREEZE_WRITE,
-        ]
-        assert by_name["council_submit_evidence"]["securitySchemes"][0]["scopes"] == [
-            SCOPE,
-            FREEZE_READ,
-            FREEZE_WRITE,
-        ]
-        denied = rpc(
-            client, access, "tools/call", {"name": "freeze_snapshot", "arguments": {"project_id": pid}}
-        )["result"]
-        assert denied["isError"] and "mcp/www_authenticate" in denied["_meta"]
-        overview = rpc(
-            client, access, "tools/call", {"name": "project_overview", "arguments": {"project_id": pid}}
-        )["result"]["structuredContent"]
-        assert overview["freeze_access"] == {"available": True, "can_read": False, "can_write": False}
-        settings.freeze_projects = []
-        overview = rpc(
-            client, access, "tools/call", {"name": "project_overview", "arguments": {"project_id": pid}}
-        )["result"]["structuredContent"]
-        assert overview["freeze_access"] == {"available": False, "can_read": False, "can_write": False}
 
 
 @pytest.mark.parametrize("skill", ["stepwise-r-project", "oppen-project-steward"])

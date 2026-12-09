@@ -5,6 +5,7 @@
 /Freeze/
 /Memory/
 /Standards/
+/Protocols/
 /Audit/
 /Attention/
 __pycache__/
@@ -24,3 +25,4 @@ projects.local.json
 .projects.lock
 *.log
 /examples/stepwise-freeze-example/
+/obsidian/node_modules/

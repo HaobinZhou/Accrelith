@@ -1,6 +1,5 @@
 import json
 from dataclasses import asdict, replace
-from pathlib import Path
 
 import pytest
 
@@ -75,7 +74,7 @@ def test_http_cannot_start_without_auth_and_stdio_cannot_mount_http(tmp_path):
         create_app(stdio)
     http = replace(stdio, transport="http")
     with pytest.raises(ValueError):
-        create_mcp(http, Catalog(http))
+        create_mcp(http)
 
 
 def test_missing_skills_do_not_prevent_project_discovery(tmp_path):
@@ -188,74 +187,3 @@ def test_skill_reference_symlinks_cannot_expose_other_files(tmp_path, directory)
         pytest.skip("Symlinks unavailable")
     with pytest.raises(ValueError, match="symlinks"):
         settings.skill_guide(skill.name, "references/private.md")
-
-
-@pytest.mark.asyncio
-async def test_mcp_skill_guide_follows_a_reference_without_project_file_access(tmp_path):
-    from mcp.server.fastmcp.exceptions import ToolError
-
-    settings, skill = installed_guides(tmp_path)
-    settings.transport = "stdio"
-    mcp = create_mcp(settings, Catalog(settings))
-    shared = skill.parent / "accrelith" / "references"
-    shared.mkdir(parents=True)
-    (shared.parent / "SKILL.md").write_text("Local governance only")
-    (shared / "council.md").write_text("Shared Council operations")
-    entry = await mcp.call_tool("get_skill_guide", {"skill": skill.name})
-    reference = await mcp.call_tool(
-        "get_skill_guide",
-        {
-            "skill": skill.name,
-            "resource": "references/freeze-workbench.md",
-        },
-    )
-    assert entry[1]["content"] == "Shared Council operations"
-    assert reference[1]["skill"] == "accrelith"
-    assert reference[1]["resource"] == "references/council.md"
-    assert reference[1]["content"] == entry[1]["content"]
-    for alias in ("accrelith", "stepwise-r-project", "oppen-project-steward"):
-        resolved = await mcp.call_tool("get_skill_guide", {"skill": alias})
-        assert resolved[1] == entry[1]
-    for name in (
-        "local-council",
-        "triage",
-        "evidence",
-        "review-packet",
-        "resume",
-        "groups",
-        "selectors",
-        "output-specifications",
-    ):
-        (shared / (name + ".md")).write_text("Shared interface: " + name)
-        result = await mcp.call_tool(
-            "get_skill_guide",
-            {
-                "skill": skill.name,
-                "resource": "references/" + name + ".md",
-            },
-        )
-        assert result[1]["content"] == "Shared interface: " + name
-        assert Path(result[1]["source"]).parent == shared
-    for legacy, current in (
-        ("freeze-groups", "groups"),
-        ("freeze-operations", "local-council"),
-        ("freeze-examples", "selectors"),
-    ):
-        result = await mcp.call_tool(
-            "get_skill_guide",
-            {
-                "skill": "oppen-project-steward",
-                "resource": "references/" + legacy + ".md",
-            },
-        )
-        assert result[1]["resource"] == "references/" + current + ".md"
-        assert result[1]["content"] == "Shared interface: " + current
-    for resource in (
-        "../project.md",
-        "references/memory.md",
-        "references/maintenance.md",
-        "references/project-operations.md",
-        "references/research-stage-descriptive.md",
-    ):
-        with pytest.raises(ToolError):
-            await mcp.call_tool("get_skill_guide", {"skill": skill.name, "resource": resource})

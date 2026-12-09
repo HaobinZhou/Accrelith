@@ -18,6 +18,7 @@ ENV_FIELDS = {
     "HOST": "host",
     "PORT": "port",
     "PROJECTS_FILE": "projects_file",
+    "VAULT_BINDING": "vault_binding",
     "EXCLUDE_ROOTS": "exclude_roots",
     "STATE_DIR": "state_dir",
     "SKILL_ROOT": "skill_root",
@@ -43,6 +44,7 @@ def runtime_environment(directory: Path = ROOT) -> dict[str, str]:
 @dataclass
 class Settings:
     transport: str = "http"
+    vault_binding: Path = ROOT.parent / "Standards/vault.local.json"
     public_url: str = "http://127.0.0.1:8766"
     host: str = "127.0.0.1"
     port: int = 8766
@@ -81,6 +83,7 @@ class Settings:
         if not self.projects_file:
             raise ValueError("projects_file must not be empty")
         # Do not resolve through a symlink: the catalog opens this exact file safely.
+        self.vault_binding = Path(os.path.abspath(Path(self.vault_binding).expanduser()))
         self.projects_file = Path(os.path.abspath(Path(self.projects_file).expanduser()))
         self.state_dir = Path(self.state_dir).expanduser().resolve()
         self.skill_root = Path(self.skill_root).expanduser().resolve() if self.skill_root else None
@@ -186,8 +189,11 @@ class Settings:
                     f"Invalid OPPEN_{suffix}; expected an integer or JSON array as documented"
                 ) from e
         # Resolve paths against the selected config directory, independent of caller cwd.
-        for name in ("state_dir", "skill_root", "projects_file"):
-            defaults = {"state_dir": ".runtime", "skill_root": None, "projects_file": "projects.local.json"}
+        standards = env.get("ACCRELITH_STANDARDS_DIR") or env.get("OPPEN_COUNCIL_STANDARDS_DIR")
+        library = Path(standards).expanduser() if standards else ROOT.parent / "Standards"
+        defaults = {"state_dir": ".runtime", "skill_root": None, "projects_file": "projects.local.json",
+                    "vault_binding": library / "vault.local.json"}
+        for name in defaults:
             value = values.get(name, defaults[name])
             if value:
                 p = Path(value).expanduser()

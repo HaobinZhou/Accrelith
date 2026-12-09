@@ -316,3 +316,37 @@ def test_legacy_data_links_are_reported_without_reading_or_changing_targets(lega
     migration.apply(root, plan.public(), CAPABILITIES)
     assert link.is_symlink() and link.readlink() == original_target
     assert original_read(private) == b"not a migration input"
+
+
+def test_explicit_native_migration_preserves_original_sources_and_opens_workbench(legacy, tmp_path):
+    from accrelith import analysis_results, migration_v1, protocol_editions
+    from accrelith.registry import Registry as SiteRegistry
+
+    root, kind, _ = legacy
+    v5_plan = migration.check(root, CAPABILITIES, project_type="research")
+    migration.apply(root, v5_plan.public(), CAPABILITIES)
+    registry = Registry(root)
+    site = SiteRegistry(tmp_path / "site")
+    project_id = site.register(root)["id"]
+    assert site.workbench(project_id) == "freeze"
+    caps = {name: {"governance_formats": {"accrelith": [1]}} for name in ("skill", "council")}
+    before = files(root)
+    native_plan = migration_v1.check(root, caps)
+    assert native_plan.report["summary"]["registered_outputs"] == (1 if kind == "stepwise" else 0)
+    assert before == files(root)
+    migration_v1.apply(root, native_plan.public(), caps)
+    upgraded = Registry(root)
+    assert site.workbench(project_id) == "results"
+    assert upgraded.outputs() == registry.outputs() and upgraded.roles() == registry.roles()
+    assert upgraded.metadata["migration"] == registry.metadata["migration"]
+    for name, contents in before.items():
+        if name not in {registry.project.registry_name, registry.project.relative(registry.project.baseline)}:
+            assert (root / name).read_bytes() == contents
+    assert Memory(root).read("M-0001")["why"] == payload()["why"]
+    freeze = WorkStore(FreezeStore(root))
+    assert freeze.store.read_question("F-000001")["definition"]["current_version"] == 1
+    assert freeze.read("F-000002")["human_pending"]
+    assert protocol_editions.edition(upgraded) is None
+    assert analysis_results.index(upgraded) == {"runs": [], "current": {}}
+    with pytest.raises(FreezeError, match="Confirm the Main Protocol"):
+        analysis_results.start(root, run_id="first")

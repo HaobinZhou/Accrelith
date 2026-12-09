@@ -171,12 +171,10 @@ def test_end_to_end_mcp_search_fetch_and_path_denial(client):
         client,
         bearer,
         "tools/call",
-        {"name": "read_file", "arguments": {"project_id": found["project_id"], "path": "../outside"}},
+        {"name": "read_file", "arguments": {"path": "../outside"}},
     )["result"]
     assert denied["isError"]
-    response = client.get(found["url"], headers={"Authorization": "Bearer " + bearer})
-    assert response.status_code == 200
-    assert "检索 alpha" in response.json()["content"]
+    assert found["url"].startswith("obsidian://open?")
 
 
 @pytest.mark.parametrize("layout", ["steward", "legacy", "r-v3", "r-v2"])
@@ -274,7 +272,8 @@ def test_index_changes_and_malformed_indices_fail_closed(catalog):
 
 def test_authenticated_tools_and_downloads_cannot_bypass_allowlist(client):
     bearer = token(client)["access_token"]
-    catalog = client.app.state.catalog
+    catalog = Catalog(client.app.state.provider.settings)
+    catalog.refresh()
     project = first(catalog)
     headers = {"Authorization": "Bearer " + bearer}
     blocked = ["notes.md", "Data/raw.csv", ".oppen-project-steward/Audit/Contracts/audit_file-access.md"]
@@ -291,18 +290,11 @@ def test_authenticated_tools_and_downloads_cannot_bypass_allowlist(client):
             result = rpc(client, bearer, "tools/call", {"name": name, "arguments": arguments})["result"]
             assert result["isError"] and "MUST_NOT_REACH_GPT" not in str(result)
         response = client.get(f"/files/{project.id}/{path}?encoding=base64", headers=headers)
-        assert response.status_code == 400 and "MUST_NOT_REACH_GPT" not in response.text
-    for name, arguments in [
-        ("search", {"query": "MUST_NOT_REACH_GPT"}),
-        ("list_files", {"project_id": project.id}),
-        ("project_overview", {"project_id": project.id}),
-    ]:
+        assert response.status_code == 404 and "MUST_NOT_REACH_GPT" not in response.text
+    for name, arguments in [("search", {"query": "MUST_NOT_REACH_GPT"}), ("list_files", {})]:
         result = rpc(client, bearer, "tools/call", {"name": name, "arguments": arguments})["result"]
         assert not result.get("isError") and "MUST_NOT_REACH_GPT" not in str(result)
-    catalog.report["errors"] = [{"path": "/private/data/patient-name", "error": "unreadable"}]
-    result = rpc(client, bearer, "tools/call", {"name": "list_projects"})["result"]
-    assert "patient-name" not in str(result)
-    assert "errors" not in result["structuredContent"]["discovery"]
+
 
 
 def test_memory_status_filters_authorized_entries_before_limit(catalog):
@@ -314,3 +306,29 @@ def test_memory_status_filters_authorized_entries_before_limit(catalog):
     assert catalog.search("洗脱", project.id, memory_status="all")["results"][0]["memory"]["id"] == "M-0001"
     assert not catalog.search("洗脱", project.id, memory_status="superseded")["results"]
     assert not catalog.search("洗脱", project.id, memory_topic="unrelated")["results"]
+
+
+def test_refresh_projects_reopens_migrated_v5_research_at_same_id(settings, tmp_path):
+    from accrelith import migration_v1
+    from accrelith.project import Project, baseline_bytes, metadata_block
+    from accrelith.project_format import OPPENCOUNCIL
+
+    root = tmp_path / "migrating-study"
+    anchor = root / ".oppen-project-steward/registry.md"
+    anchor.parent.mkdir(parents=True)
+    anchor.write_text(OPPENCOUNCIL.marker + "\n" + metadata_block(
+        {"governance_version": 5, "project_type": "research"}), encoding="utf-8")
+    old = Project(root, recover=False)
+    old.baseline.write_bytes(baseline_bytes(1, old.snapshot()))
+    register_paths(settings, root, replace=True)
+    catalog = Catalog(settings)
+    catalog.refresh()
+    before = first(catalog)
+    caps = {name: {"governance_formats": {"accrelith": [1]}} for name in ("skill", "council", "mcp")}
+    saved = migration_v1.check(root, caps).public()
+    migration_v1.apply(root, saved, caps)
+    with pytest.raises(AccessDenied, match="marker changed"):
+        catalog.project(before.id)
+    catalog.refresh(force=True)
+    project = catalog.project(before.id)
+    assert (project.skill, project.version, project.registry) == ("accrelith", "v1", before.registry)

@@ -28,32 +28,20 @@ from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from .config import APP_NAME, Settings
 
-SCOPE = "governance:read"
+SCOPE = "obsidian:read"
 DISCUSSION_READ = "discussion:read"
 DISCUSSION_WRITE = "discussion:write"
 FREEZE_READ = "freeze:read"
 FREEZE_WRITE = "freeze:write"
+LEGACY_SCOPES = {"governance:read", DISCUSSION_READ, DISCUSSION_WRITE, FREEZE_READ, FREEZE_WRITE}
 
 
 def supported_scopes(settings):
-    return (
-        [SCOPE]
-        + ([DISCUSSION_READ] if settings.discussion_mode != "off" else [])
-        + ([DISCUSSION_WRITE] if settings.discussion_mode == "write" else [])
-        + ([FREEZE_READ] if settings.freeze_mode != "off" else [])
-        + ([FREEZE_WRITE] if settings.freeze_mode == "write" else [])
-    )
+    return [SCOPE]
 
 
 def valid_scopes(scopes, settings):
-    selected = set(scopes)
-    return (
-        len(selected) == len(scopes)
-        and SCOPE in selected
-        and selected <= set(supported_scopes(settings))
-        and (DISCUSSION_WRITE not in selected or DISCUSSION_READ in selected)
-        and (FREEZE_WRITE not in selected or FREEZE_READ in selected)
-    )
+    return scopes == [SCOPE]
 
 
 ACCESS_TTL = 3600
@@ -148,8 +136,8 @@ class OAuthProvider:
             self.store.revoke_all()
             self.store.put("meta", "issuer", settings.public_url)
         if self.store.get("meta", "access_scope") != SCOPE:
-            # Force fresh consent when upgrading from broad project-file access.
-            self.store.revoke_all()
+            if self.store.get("meta", "access_scope") != "governance:read":
+                self.store.revoke_all()
             self.store.put("meta", "access_scope", SCOPE)
 
     def redirect_allowed(self, uri):
@@ -163,7 +151,14 @@ class OAuthProvider:
 
     async def get_client(self, client_id):
         data = self.store.get("client", client_id)
-        return OAuthClientInformationFull.model_validate(data) if data else None
+        if not data:
+            return None
+        # Allow a previously registered scope name to reach interactive consent.
+        # Only the vault scope can be issued or used at the resource endpoint.
+        if "governance:read" in (data.get("scope") or "").split():
+            registered = LEGACY_SCOPES.intersection(data["scope"].split())
+            data = {**data, "scope": " ".join([SCOPE, *sorted(registered)])}
+        return OAuthClientInformationFull.model_validate(data)
 
     async def register_client(self, client_info):
         if not client_info.redirect_uris or not all(
@@ -187,8 +182,12 @@ class OAuthProvider:
     async def authorize(self, client, params: AuthorizationParams):
         if params.resource != self.settings.resource:
             raise AuthorizeError("invalid_request", "resource must equal the advertised MCP resource")
+        requested = set(params.scopes or [])
+        legacy_consent = bool(requested & LEGACY_SCOPES) and requested <= set((client.scope or "").split())
+        if legacy_consent:
+            params = params.model_copy(update={"scopes": [SCOPE]})
         if not valid_scopes(params.scopes, self.settings):
-            raise AuthorizeError("invalid_scope", "Request supported scopes; writing also requires reading")
+            raise AuthorizeError("invalid_scope", "Request the Obsidian read scope")
         if not re.fullmatch(r"[A-Za-z0-9_-]{43}", params.code_challenge):
             raise AuthorizeError("invalid_request", "Invalid S256 PKCE challenge")
         if not self.redirect_allowed(params.redirect_uri):
@@ -200,6 +199,7 @@ class OAuthProvider:
             {
                 "client_id": client.client_id,
                 "client_name": (client.client_name or "MCP client")[:200],
+                "legacy_consent": legacy_consent,
                 "params": params.model_dump(mode="json"),
             },
             time.time() + 600,
@@ -299,36 +299,11 @@ class OAuthProvider:
         esc = html.escape
         redirect = data["params"]["redirect_uri"]
         scopes = data["params"]["scopes"]
-        discussion = ""
-        action = "授权读取项目治理文件"
-        if DISCUSSION_READ in scopes:
-            discussion = (
-                "<p>同时允许读取已登记项目的讨论文档及索引。根据项目布局，目录为 Discussion/、"
-                ".accrelith/Discussion/ 或 .oppen-project-steward/Discussion/。"
-                "讨论正文会提供给 ChatGPT，包括你在里面保存的草稿或代码。</p>"
-            )
-            action = "授权读取治理与讨论文件"
-        if DISCUSSION_WRITE in scopes:
-            discussion += (
-                "<p><strong>允许在这些 Discussion 目录中新建和编辑讨论文档，并更新索引。</strong>"
-                "不允许删除、重命名、修改其他文件或执行代码。保存讨论不会自动执行其中的建议。</p>"
-            )
-            action = "授权读取治理文件并新建、编辑讨论"
-        if FREEZE_READ in scopes:
-            discussion += (
-                "<p>同时允许读取已登记 Stepwise R 或 Steward v3/v4 项目 Freeze/ 中的"
-                "问题、候选、正式版本、讨论与实例。"
-                "这些记录会提供给 ChatGPT；只有人类明确确认的正式版本具有当前口径效力。</p>"
-            )
-            action = "授权读取项目口径与讨论"
-        if FREEZE_WRITE in scopes:
-            discussion += (
-                "<p><strong>允许为 Freeze/ 追加问题和 AI 讨论，修订候选文档及 AI 意见，"
-                "并为已冻结口径提交新候选版本。</strong>"
-                "新候选由用户确认后成为唯一当前版本；确认前旧版继续有效。"
-                "不能代替用户确认或撤回候选，也不能改写已确认的正式版本。</p>"
-            )
-            action = "授权参与冻结口径讨论"
+        action = "授权只读访问 Obsidian 仓库"
+        migration_notice = (
+            "<p>此客户端请求了已停用的项目权限。本次需要重新授权，授予下方列出的 Obsidian 只读权限。</p>"
+            if data.get("legacy_consent") else ""
+        )
         return f'''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>授权 {APP_NAME}</title>
 <style>body{{font:16px system-ui;background:#f3f4f6;color:#17212d;margin:0;padding:8vh 20px}}
@@ -337,15 +312,12 @@ h1{{font-size:26px}}p{{line-height:1.6;overflow-wrap:anywhere}}small{{color:#536
 input{{box-sizing:border-box;width:100%;padding:12px;border:1px solid #9daab8;border-radius:8px}}
 button{{padding:12px 20px;margin-top:20px;border:0;border-radius:8px;cursor:pointer}}
 button[value=allow]{{background:#164e63;color:white}}.error{{color:#b42318}}</style></head>
-<body><main><small>{APP_NAME} · 项目治理</small><h1>{action}</h1>
+<body><main><small>{APP_NAME} · Obsidian</small><h1>{action}</h1>
 <p>客户端：<strong>{esc(data["client_name"])}</strong></p>
-<p>授权后，ChatGPT 只能访问你在本机配置中登记的项目，读取治理索引、Memory 和 Attention 的索引及已登记条目。
-之后手动登记的项目也适用此权限；删除登记即可停止该项目的访问。权限：<code>{esc(" ".join(scopes))}</code>。</p>
-<p>数据、源码、Results、Deliverables、Audit、README 和 Canonical 正文不开放；
-按上方单独授权的 Freeze 草稿与 Discussion 除外。
-治理文档中的链接不会授予目标文件的访问权限。旧版 R v2 项目只开放 project.md。</p>
-<p>治理文档本身的正文会提供给 ChatGPT，治理索引、Memory 和 Attention 保持只读。</p>
-{discussion}
+{migration_notice}
+<p>允许 ChatGPT 列出、搜索和读取 Accrelith 当前绑定的 Obsidian 仓库中的笔记、草稿、批注和附件。
+仓库绑定更新后，后续读取使用新的绑定。隐藏目录和仓库外文件不在此权限内。</p>
+<p>权限：<code>{esc(" ".join(scopes))}</code>。此连接只读。</p>
 <p><small>授权回调：{esc(redirect)}</small></p><p class="error">{esc(error)}</p>
 <form method="post" action="/consent"><input type="hidden" name="transaction" value="{esc(transaction)}">
 <input type="hidden" name="csrf" value="{esc(csrf)}"><label for="password">本机生成的访问口令</label>

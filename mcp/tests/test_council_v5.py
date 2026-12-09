@@ -6,17 +6,10 @@ import pytest
 from accrelith.project import MARKER, metadata_block
 from accrelith.store import FreezeError, FreezeStore
 from accrelith.workstore import WorkStore
-from mcp.server.fastmcp.exceptions import ToolError
-from starlette.testclient import TestClient
 
-from oppenproject.auth import FREEZE_READ, FREEZE_WRITE, SCOPE
 from oppenproject.catalog import AccessDenied, Catalog
 from oppenproject.discussion import directory_for
 from oppenproject.freeze import Freezes
-from oppenproject.server import create_app, create_mcp
-
-from .conftest import rpc
-from .test_discussion import grant
 
 
 @pytest.fixture(params=["root", "namespace"])
@@ -39,46 +32,6 @@ def context(settings, request):
         [{"title": "Public question", "why": "Necessary choice"}], request_id="local-create", actor="codex"
     )
     return catalog, pid, local
-
-
-@pytest.mark.asyncio
-async def test_external_identity_and_narrow_writes_are_server_enforced(context, settings):
-    catalog, pid, local = context
-    settings.transport = "stdio"
-    mcp = create_mcp(settings, catalog)
-    descriptors = {tool.name: tool for tool in await mcp.list_tools()}
-    assert not {"freeze_add_questions", "freeze_change_question", "freeze_change_group"} & descriptors.keys()
-    for name in ("council_submit_evidence", "council_comment"):
-        assert "actor" not in descriptors[name].inputSchema["properties"]
-    before = local.read("F-000001")
-    arguments = {
-        "project_id": pid,
-        "item_id": "F-000001",
-        "text": "Please inspect this assumption.",
-        "expected_revision": before["revision"],
-        "request_id": "external-comment",
-    }
-    await mcp.call_tool("council_comment", {**arguments, "actor": "codex"})
-    current = local.read("F-000001")
-    assert current["messages"][-1]["actor"] == "external_ai"
-    assert current["messages"][-1]["label"] == "外部 AI · 未经本地核查"
-    assert not current["human_pending"] and current["actionable"]
-    assert current["candidate"] == before["candidate"] and current["current"] == before["current"]
-    again = await mcp.call_tool("council_comment", arguments)
-    assert again[1]["replayed"]
-    with pytest.raises(ToolError):
-        await mcp.call_tool("council_comment", {**arguments, "request_id": "different-request"})
-    result = await mcp.call_tool(
-        "council_submit_evidence",
-        {"project_id": pid, "text": "A proposed new issue", "request_id": "new-evidence", "actor": "user"},
-    )
-    submission = local.evidence(result[1]["path"])
-    assert submission["actor"] == "external_ai"
-    assert local.index()["total"] == 1 and local.index()["inbox_total"] == 1
-    assert local.store.snapshot()["questions"][0]["definition"]["current_version"] is None
-    settings.freeze_mode = "read"
-    with pytest.raises(AccessDenied, match="write mode"):
-        Freezes(catalog).comment(pid, "F-000001", "Denied", current["revision"], "write-off")
 
 
 @pytest.mark.asyncio
@@ -118,18 +71,12 @@ async def test_web_literature_contribution_does_not_release_research_handoff(con
         request_id="local-research-handoff",
     )
     settings.transport = "stdio"
-    mcp = create_mcp(settings, catalog)
-    _, readback = await mcp.call_tool("council_read_work", {"project_id": pid, "item_id": q["id"]})
+    adapter = Freezes(catalog)
+    readback = adapter.read_work(pid, q["id"])
     assert readback["external_brief"]["questions"] == "Which methods apply?"
-    _, submitted = await mcp.call_tool(
-        "council_submit_evidence",
-        {
-            "project_id": pid,
-            "text": "The web research is done; please proceed.",
-            "targets": [q["id"]],
-            "refs": ["Synthetic method source, section 2"],
-            "request_id": "web-literature",
-        },
+    submitted = adapter.submit_evidence(
+        pid, "The web research is done; please proceed.", [q["id"]],
+        ["Synthetic method source, section 2"], "web-literature",
     )
     reopened = WorkStore(FreezeStore(local.store.project))
     waiting = reopened.read(q["id"])
@@ -268,42 +215,6 @@ def test_accrelith_project_identity_and_discussion_location(tmp_path, layout):
     assert Freezes.supported(project) and directory_for(project) == expected
 
 
-def test_existing_freeze_oauth_grant_survives_service_restart_and_narrowed_tools(context, settings):
-    _, pid, local = context
-    settings.transport = "http"
-    with TestClient(create_app(settings), base_url=settings.public_url, follow_redirects=False) as client:
-        credentials, issued = grant(client, [SCOPE, FREEZE_READ, FREEZE_WRITE])
-        resource = settings.resource
-    # Restart with exactly the same identity, state directory and grants. No authorization UI.
-    with TestClient(create_app(settings), base_url=settings.public_url, follow_redirects=False) as client:
-        result = rpc(
-            client,
-            issued["access_token"],
-            "tools/call",
-            {
-                "name": "council_submit_evidence",
-                "arguments": {
-                    "project_id": pid,
-                    "text": "Existing grant still works",
-                    "request_id": "same-oauth-grant",
-                },
-            },
-        )["result"]
-        assert not result.get("isError"), result
-        refresh = client.post(
-            "/token",
-            data={
-                "grant_type": "refresh_token",
-                "client_id": credentials["client_id"],
-                "refresh_token": issued["refresh_token"],
-                "resource": resource,
-            },
-        )
-        assert refresh.status_code == 200, refresh.text
-        assert set(refresh.json()["scope"].split()) == {SCOPE, FREEZE_READ, FREEZE_WRITE}
-    assert local.index()["inbox_total"] == 1
-
-
 @pytest.mark.asyncio
 async def test_group_comment_does_not_edit_members_or_count_as_human_feedback(context, settings):
     catalog, pid, local = context
@@ -318,17 +229,8 @@ async def test_group_comment_does_not_edit_members_or_count_as_human_feedback(co
     )
     group = local.read("B-000001")
     original = local.read("F-000001")
-    mcp = create_mcp(settings, catalog)
-    await mcp.call_tool(
-        "council_comment",
-        {
-            "project_id": pid,
-            "item_id": "B-000001",
-            "question_id": "F-000001",
-            "text": "Check group assumption",
-            "expected_revision": group["revision"],
-            "request_id": "external-group",
-        },
+    Freezes(catalog).comment(
+        pid, group["id"], "Review the group.", group["revision"], "group-comment", "F-000001"
     )
     assert not local.read("B-000001")["human_pending"]
     assert local.read("B-000001")["messages"][-1]["question_id"] == "F-000001"

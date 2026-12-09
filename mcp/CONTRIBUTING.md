@@ -5,14 +5,7 @@ operating system, Python version, transport, expected behavior and a minimal
 reproduction using synthetic files. Never include a real `.env`, owner password,
 OAuth database, project data or runtime key.
 
-The current behavioral definitions are registered README sections; update the
-existing owner when changing a contract. The governance-only allowlist applies
-to every transport and governance read surface. Discussion tools have separate
-read/write scopes and may create or edit only numbered files and their index
-inside the current skill layout's Discussion directory. Add regression coverage for a changed
-authorization, path or transport boundary. The product skills live in `../skills/`; use the installed governing skill to
-refresh Steward audits and registries locally. Freeze and skill-guide tools have
-their own documented access boundaries and regression checks. Keep `.oppen-project-steward/` out of commits; it is ignored local state.
+Keep vault binding, file access and OAuth behavior consistent across transports. Exercise changes using a temporary vault with synthetic notes and attachments. [MCP behavior](README.md)
 
 ## Local checks
 

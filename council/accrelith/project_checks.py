@@ -38,6 +38,8 @@ def index(root):
         "experiments": list(registry.metadata.get("experiments", {}).values()),
         "releases": registry.metadata.get("releases", []),
     }
+    if "historical_outputs" in registry.metadata:
+        view["historical_outputs"] = registry.metadata["historical_outputs"]
     if registry.project.project_type == "general":
         view["deliverable_workflow"] = registry.metadata.get("deliverable_workflow", "registered-files")
     if registry.project.run_results:

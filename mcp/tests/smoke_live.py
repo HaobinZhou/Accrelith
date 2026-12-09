@@ -103,65 +103,28 @@ async def main(base_url, settings=None):
                     async with ClientSession(read, write) as session:
                         initialized = await session.initialize()
                         tool_list = await session.list_tools()
-                        catalog = await session.call_tool("list_projects", {})
-                        discovery = catalog.structuredContent["discovery"]
-                        result = await session.call_tool("list_projects", {"query": "OppenSteward-MCP"})
-                        assert not result.isError and result.structuredContent
-                        projects = result.structuredContent["projects"]
-                        assert projects, "Register the MCP project in projects.local.json for this verifier"
-                        pid = projects[0]["id"]
-                        overview = await session.call_tool("project_overview", {"project_id": pid})
-                        assert not overview.isError
-                        details = overview.structuredContent
-                        assert details["mcp_tools"] == [tool.name for tool in tool_list.tools]
-                        expected_tools = {"off": 8, "read": 10, "write": 12}[settings.discussion_mode]
-                        expected_tools += {"off": 0, "read": 6, "write": 8}[settings.freeze_mode]
-                        assert len(tool_list.tools) == expected_tools
-                        if settings.freeze_mode == "write":
-                            by_name = {tool.name: tool for tool in tool_list.tools}
-                            for name in ("council_submit_evidence", "council_comment"):
-                                assert "actor" not in by_name[name].inputSchema["properties"]
-                            assert not {"freeze_add_questions", "freeze_change_question",
-                                        "freeze_change_group"} & set(by_name)
-                        assert details["discussion_access"]["granted_scopes"] == [SCOPE]
-                        assert not details["discussion_access"]["can_write"]
-                        if settings.discussion_mode != "off":
-                            denied = await session.call_tool("list_discussions", {"project_id": pid})
-                            assert denied.isError and "mcp/www_authenticate" in denied.meta
-                        result = await session.call_tool(
-                            "read_file", {"project_id": pid, "path": projects[0]["registry"]}
-                        )
-                        assert (
-                            not result.isError
-                            and f"<!-- oppen-project-steward:{projects[0]['version']} -->"
-                            in result.structuredContent["content"]
-                        )
-                        denied = await session.call_tool(
-                            "read_file", {"project_id": pid, "path": "../outside"}
-                        )
+                        names = {t.name for t in tool_list.tools}
+                        assert names == {"list_files", "read_file", "search", "fetch"}
+                        assert all(t.annotations.readOnlyHint for t in tool_list.tools)
+                        listing = await session.call_tool("list_files", {})
+                        assert not listing.isError and "entries" in listing.structuredContent
+                        found = await session.call_tool("search", {"query": ".md", "limit": 1})
+                        assert not found.isError
+                        hits = found.structuredContent["results"]
+                        if hits:
+                            hit = hits[0]
+                            fetched = await session.call_tool("fetch", {"id": hit["id"], "length": 128})
+                            raw = await session.call_tool("read_file", {"path": hit["path"], "length": 128})
+                            assert not fetched.isError and not raw.isError
+                            assert fetched.structuredContent["text"] == raw.structuredContent["content"]
+                        denied = await session.call_tool("read_file", {"path": ".obsidian/app.json"})
                         assert denied.isError
-                        for blocked in ("README.md", "Data/raw.csv", "Audit/Runs/stage/current/results.csv"):
-                            denied = await session.call_tool(
-                                "read_file", {"project_id": pid, "path": blocked}
-                            )
-                            assert denied.isError
-                        print(
-                            json.dumps(
-                                {
-                                    "status": "passed",
-                                    "transport": base_url,
-                                    "server": initialized.serverInfo.name,
-                                    "tools": len(tool_list.tools),
-                                    "oauth": "DCR + owner consent + S256 PKCE + resource binding",
-                                    "file_read": projects[0]["registry"],
-                                    "traversal_denied": True,
-                                    "projects_found": catalog.structuredContent["total"],
-                                    "discovery_status": discovery["status"],
-                                    "registration_mode": discovery["mode"],
-                                    "unavailable_registrations": discovery.get("error_count", 0),
-                                }
-                            )
-                        )
+                        result = await session.call_tool("council_comment", {})
+                        assert result.isError
+                        print(json.dumps({"server": initialized.serverInfo.name, "tools": sorted(names),
+                                          "vault": listing.structuredContent["vault"],
+                                          "note_read_verified": bool(hits),
+                                          "status": "passed"}))
         finally:
             if access:
                 response = await client.post(

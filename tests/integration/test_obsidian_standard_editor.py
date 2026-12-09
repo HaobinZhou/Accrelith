@@ -3,18 +3,38 @@
 import json
 import os
 import subprocess
+import uuid
+from pathlib import Path
 
 import pytest
 
 
-def test_overview_and_working_note_open_the_four_field_editor():
+@pytest.mark.parametrize("route", ["editor", "confirm-overview", "confirm-working", "stale-working"])
+def test_standard_actions_from_overview_and_working_note(route):
     vault = os.environ.get("COUNCIL_OBSIDIAN_TEST_VAULT")
     identifier = os.environ.get("COUNCIL_OBSIDIAN_TEST_STANDARD")
-    if not (vault and identifier):
-        pytest.skip("Set COUNCIL_OBSIDIAN_TEST_VAULT and COUNCIL_OBSIDIAN_TEST_STANDARD for a desktop test")
+    if not vault or (route == "editor" and not identifier):
+        pytest.skip("Configure a desktop vault and standard for the editor test")
+    if route != "editor":
+        directory = os.environ.get("COUNCIL_OBSIDIAN_DISPOSABLE_STANDARDS_DIR")
+        if not directory:
+            pytest.skip("Confirmation tests write real revisions in a disposable desktop vault")
+        from accrelith.standard_review import refresh
+        from accrelith.standards import Standards
+
+        library = Standards(Path(directory))
+        open_vault = subprocess.check_output(["obsidian", f"vault={vault}", "vault", "info=path"], text=True)
+        assert library.review_host and library.vault.root.parent.resolve() == Path(open_vault.strip()).resolve()
+        identifier = "CLICK-" + uuid.uuid4().hex
+        proposal = library.change({
+            "id": identifier, "action": "propose", "expected": 0, "request_id": identifier,
+            "proposal_review": {"gap": "未规定如何展示窗口", "impact": "后续方案将按行列出各观察窗口"},
+            "body": {"title": "科研写作规范试稿 " + identifier[-8:], "requirement": "每个观察窗口单列。\n\n" * 80},
+        }, base=Path(directory))
+        refresh(library)
 
     script = r"""
-    async function checkEntry(identifier) {
+    async function checkEntry(identifier, route) {
         const workspace = app.workspace;
         const view = () => workspace.activeLeaf.view;
         async function waitFor(read, label) {
@@ -24,15 +44,15 @@ def test_overview_and_working_note_open_the_four_field_editor():
                 if (result) return result;
                 await new Promise(resolve => setTimeout(resolve, 50));
             } while (Date.now() < deadline);
-            throw Error("Missing on desktop: " + label);
+            throw Error("Missing on desktop: " + label + " in " + (view().file?.path || view().getViewType()));
         }
         function controls(root) {
             return [...root.querySelectorAll("[data-council-field]")]
                 .filter(el => el.getBoundingClientRect().height > 0 && !el.disabled)
                 .map(el => el.dataset.councilField);
         }
-        async function openFromOverview() {
-            document.querySelector('[aria-label="Council 规范总览"]').click();
+        async function openFromOverview(step) {
+            document.querySelector('[aria-label="Accrelith 规范总览"]').click();
             await waitFor(() => view().getViewType() === "bases", "overview");
             const views = await waitFor(() => {
                 const selector = view().containerEl.querySelector(".bases-header .text-icon-button");
@@ -58,9 +78,35 @@ def test_overview_and_working_note_open_the_four_field_editor():
             return waitFor(() => {
                 const form = view().contentEl.querySelector(".council-review-form");
                 return form?.dataset.councilId === identifier && form;
-            }, "edit form opened by name");
+            }, step + " form opened by name");
         }
-        const form = await openFromOverview();
+        const form = await openFromOverview("initial");
+        if (route !== "editor") {
+            if (form.innerText.includes("上次确认")) throw Error("First adoption showed an earlier decision");
+            let root = form;
+            if (route.endsWith("-working")) {
+                form.querySelector('[data-council-action="open-draft"]').click();
+                root = await waitFor(() => view().contentEl.querySelector(".council-note-controls"), "working note");
+            }
+            const selector = '[data-council-action="confirm"]';
+            const confirm = await waitFor(() => root.querySelector(selector), "direct confirmation");
+            if (!confirm.parentElement.innerText.includes("确认后为 v2")) throw Error("Missing confirmation version");
+            const bounds = confirm.getBoundingClientRect();
+            const onscreen = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+            if (!confirm.contains(onscreen)) throw Error("Confirmation requires scrolling or opening another panel");
+            const label = confirm.innerText;
+            if (route === "stale-working") {
+                const editor = view().editor;
+                editor.setValue(editor.getValue().replace("每个观察窗口单列。", "每个窗口和分母单列。"));
+                confirm.click();
+                await waitFor(() => [...document.querySelectorAll(".notice")].some(
+                    notice => notice.innerText.includes("请重新查看差异后确认")), "stale version warning");
+                return {label, stale: true};
+            }
+            confirm.click();
+            await waitFor(() => !view().contentEl.querySelector(selector), "confirmed version");
+            return {label};
+        }
         const pageControls = controls(form);
         const toggle = form.querySelector('[data-council-field="enabled"]');
         const before = toggle.checked;
@@ -79,18 +125,30 @@ def test_overview_and_working_note_open_the_four_field_editor():
         const escape = new KeyboardEvent("keydown", {key:"Escape", code:"Escape", bubbles:true});
         document.dispatchEvent(escape);
         await waitFor(() => !document.querySelector(modalSelector), "modal closed");
-        const reopened = await openFromOverview();
+        const reopened = await openFromOverview("reopened");
         return {pageControls, modalControls, visible, toggled, hint, initial:before,
             reopened:reopened.querySelector('[data-council-field="enabled"]').checked};
     }
     """
-    code = f"({script.strip()})({json.dumps(identifier)}).then(JSON.stringify)"
+    code = f"({script.strip()})({json.dumps(identifier)}, {json.dumps(route)}).then(JSON.stringify)"
     result = subprocess.run(
         ["obsidian", f"vault={vault}", "eval", f"code={code}"],
         capture_output=True, text=True, check=True, timeout=40,
     )
     assert result.stdout.startswith("=> "), result.stdout or result.stderr
     outcome = json.loads(result.stdout.removeprefix("=> "))
+    if route == "stale-working":
+        assert outcome == {"label": "确认生效", "stale": True}
+        assert not library.list(identifier)
+        assert [event["state"] for event in library.list(history=identifier)] == ["proposed"]
+        return
+    if route != "editor":
+        assert outcome == {"label": "确认生效"}
+        current, = library.list(identifier)
+        assert current["state"] == "active" and current["version"] == 2
+        assert current["content_sha256"] == proposal["content_sha256"]
+        assert library.list(history=identifier)[-1]["authority"]["source"] == "obsidian"
+        return
     fields = ["enabled", "requirement", "strength", "category"]
     assert outcome["pageControls"] == outcome["modalControls"] == fields
     assert outcome["visible"] and outcome["toggled"]

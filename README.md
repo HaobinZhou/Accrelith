@@ -44,6 +44,19 @@ On Windows, skill installation requires permission to create directory symlinks.
 
 </details>
 
+### Read Standards and Protocols in ChatGPT
+
+The optional MCP connection gives ChatGPT read-only access to the visible notes and attachments in the bound vault. To set it up, ask your local agent to install the MCP component, check the vault binding, and connect ChatGPT using HTTPS with OAuth or a Secure MCP Tunnel. [MCP setup](mcp/README.md)
+
+- **Read a Standard.** Ask ChatGPT to search `Standards/` for a rule by title, open its full text, and check the effective version against the confirmation record.
+- **Read a Protocol.** Publish the study Protocol to Obsidian first. Ask ChatGPT to open the study's note under `Protocols/`, report the edition and review status printed in the note, and quote its research question. For long notes the connection can read successive pages to the end.
+
+If you already use the `project` HTTPS connection, keep its address. After updating and restarting the MCP service, reconnect the account in ChatGPT, approve `obsidian:read`, then select **Refresh tools** in the plugin settings. The updated tool list contains `list_files`, `search`, `read_file` and `fetch`.
+
+### Use the same vault on a second computer
+
+On both desktops, open **Settings → Sync → Vault configuration sync** and enable syncing for both installed community plugins and the active community plugin list. Let the first computer finish uploading, wait for the second to download, then restart Obsidian on the second computer. If you installed an earlier version of Accrelith, update the checkout and rerun the plugin installer on the first computer so Sync receives the bundled plugin. The computer that processes Standard confirmations also needs a local Accrelith installation bound to the vault as the review host. [Obsidian Sync settings](https://help.obsidian.md/sync/settings)
+
 ### Try a review in Obsidian
 
 Start a new Codex chat in your research project and say **“Use `$accrelith` to manage this project.”** The plugin currently displays its controls in Chinese. The steps below identify them by icon or position.
@@ -70,7 +83,7 @@ Accrelith updates the formal results index and keeps the previous selection and 
 | **Standards** | Working methods and tested checks you can use again. |
 | **Memory** | Lessons worth keeping, approaches you set aside and the reasoning behind important decisions. |
 
-Accrelith 1.0.1 creates projects with the `accrelith:v1` marker. Existing OppenCouncil v5 projects keep `oppencouncil:v5` and their original plans, decisions and results. [Upgrade guide](docs/migration.md)
+Accrelith 1.1.0 creates projects with the `accrelith:v1` marker. Existing OppenCouncil v5 projects keep `oppencouncil:v5` and their original plans, decisions and results. Researchers can explicitly migrate an individual v5 study to the native Protocol/Results workflow. [Upgrade guide](docs/migration.md)
 
 ## The name
 

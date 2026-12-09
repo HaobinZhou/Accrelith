@@ -1,16 +1,12 @@
-import asyncio
 import json
 import os
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
 from oppenproject.catalog import STEWARD, AccessDenied, Catalog
-from oppenproject.discussion import Discussions
-from oppenproject.server import discovery_lifespan
 
-from .conftest import register_paths, rpc
+from .conftest import register_paths
 
 
 def make_project(path):
@@ -148,78 +144,3 @@ def test_reload_race_and_recursive_json_fail_closed(settings):
     assert catalog.refresh()["status"] == "ready"
     settings.projects_file.write_text("[" * 2000 + "]" * 2000, encoding="utf-8")
     assert catalog.refresh()["status"] == "config_error" and not catalog.projects
-
-
-def test_http_removal_denies_old_ids_downloads_and_discussion(settings):
-    from starlette.testclient import TestClient
-
-    from oppenproject.auth import DISCUSSION_READ, DISCUSSION_WRITE, SCOPE
-    from oppenproject.server import create_app
-
-    from .test_discussion import grant
-
-    settings.discussion_mode = "write"
-    with TestClient(create_app(settings), base_url=settings.public_url, follow_redirects=False) as client:
-        _, access = grant(client, [SCOPE, DISCUSSION_READ, DISCUSSION_WRITE])
-        bearer = access["access_token"]
-        catalog = client.app.state.catalog
-        project = next(iter(catalog.projects.values()))
-        store = Discussions(catalog)
-        doc = store.write(
-            project.id,
-            topic="讨论",
-            content="unchanged",
-            description="fixture",
-            request_id="registration-create-1",
-        )
-        register_paths(settings, replace=True)
-        calls = [
-            ("project_overview", {"project_id": project.id}),
-            ("read_file", {"project_id": project.id, "path": project.registry}),
-            ("list_discussions", {"project_id": project.id}),
-            (
-                "create_discussion",
-                {
-                    "project_id": project.id,
-                    "topic": "讨论",
-                    "content": "no",
-                    "description": "fixture",
-                    "request_id": "registration-create-2",
-                },
-            ),
-            (
-                "edit_discussion",
-                {
-                    "project_id": project.id,
-                    "discussion_id": doc["id"],
-                    "content": "no",
-                    "description": "fixture",
-                    "expected_revision": doc["revision"],
-                    "request_id": "registration-edit-1",
-                },
-            ),
-        ]
-        for name, arguments in calls:
-            assert rpc(client, bearer, "tools/call", {"name": name, "arguments": arguments})["result"][
-                "isError"
-            ]
-        result = rpc(client, bearer, "tools/call", {"name": "list_projects"})["result"]["structuredContent"]
-        assert result["projects"] == [] and result["discovery"]["mode"] == "registered"
-        assert (
-            client.get(
-                f"/files/{project.id}/{project.registry}", headers={"Authorization": "Bearer " + bearer}
-            ).status_code
-            == 400
-        )
-        assert (Path(project.root) / doc["path"]).read_text(encoding="utf-8") == "unchanged"
-
-
-async def test_background_reload_without_client_requests(settings):
-    catalog = Catalog(settings)
-    async with discovery_lifespan(catalog):
-        assert len(catalog.projects) == 1
-        register_paths(settings, replace=True)
-        async with asyncio.timeout(5):
-            while catalog.projects:
-                await asyncio.sleep(0.05)
-        assert catalog.report["status"] == "ready"

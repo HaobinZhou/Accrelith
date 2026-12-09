@@ -1,5 +1,29 @@
 # Explicit project migration
 
+## OppenCouncil v5 research to Accrelith v1
+
+Use this one-time operation when the researcher requests the native `protocol-results` workflow for a particular v5 research project.
+
+```text
+mode TARGET
+migrate-v1 TARGET --check --plan OUTSIDE_PROJECT.json
+migrate-v1 TARGET --apply --plan OUTSIDE_PROJECT.json
+mode TARGET
+protocol current TARGET
+results index TARGET
+validate TARGET
+```
+
+Check the original governor, project type, proposed writes and any blockers. Present the identified project and plan before applying it. Use a fresh external filename for each preview. Apply the reviewed plan with the same connection options. Replay is safe. After interruption, use `validate` to recover the transaction and `mode` to inspect the resulting identity.
+
+A v5 registered-files project retains its canonical definitions, output registrations, Memory, Audit and discussion at their original locations. Assemble its first Main Protocol from the original authorities and literature, then use [Protocol review](protocols.md). A v5 project already using Protocol/Results retains its drafts, effective editions, runs, selected files and original human decisions. Review pending result candidates again in the new conversation context. Each adoption or replacement needs the researcher's own [result decision](results.md). Migration approval covers the format change.
+
+Validation checks registered v5 Audit contracts and run manifests under their original names and hashes. For pre-existing, unregistered files in the Results area, reconcile their provenance before recording a historical inventory. The registry's `historical_outputs` reference binds a JSON receipt under Audit by path and SHA-256. The receipt uses `schema_version: 1`, the original migration operation ID as `migration_id`, a `files` map of project-relative paths to capture-time fingerprints, and an `aliases` map of project-relative paths to literal relative link targets. Validation checks that the listed files exist and that each alias still leads through listed paths to a listed file. The `runs/` tree, `current.md`, and new files continue through the existing Results checks.
+
+Check and apply accept `--council-directory`, `--mcp-root` and `--mcp-config` for existing service connections. A registered service must report support for `accrelith:v1`. After applying, reopen the workbench. For external Protocol reading, publish the edition to the bound vault and verify it under `Protocols/`. The vault-only MCP operates independently of governance migrations. An unconnected project can migrate using the local product. An occupied native result path is reported for reconciliation before applying.
+
+## Stepwise or Steward v3/v4 to OppenCouncil v5
+
 Use only for an authorized project upgrade. Updating product software or inspecting a project does not migrate it. The helper accepts native v3/v4 projects in either layout and retains their registry location, formal versions, discussion, Memory and output registrations.
 
 ```text

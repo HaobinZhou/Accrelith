@@ -19,7 +19,7 @@ Save an `external_brief` with `disclosure: "shared"` on each affected F, and sha
 }
 ```
 
-Use [local-council.md](local-council.md) to save and read back the handoff. Return the existing Council link, affected item IDs and a short pasteable request for the web AI: read the shared briefs, find relevant original sources, explain applicability and counterevidence, and append contributions through MCP. Verify the existing MCP connection can expose the intended items; report a connection gap if present. Finish this turn here. A progress message followed by more local work is not a handoff, and waiting a fixed number of seconds is not human authorization.
+Use [local-council.md](local-council.md) to save and read back the handoff. Return the existing Council link, affected item IDs and a short pasteable request for the web AI: read the shared briefs, find relevant original sources, explain applicability and counterevidence, and return contributions in the conversation. When the researcher has shared a brief in the bound Obsidian vault, verify the existing MCP connection can read that note; report a connection gap if present. Finish this turn here. A progress message followed by more local work is not a handoff, and waiting a fixed number of seconds is not human authorization.
 
 ## Resume when the human asks
 

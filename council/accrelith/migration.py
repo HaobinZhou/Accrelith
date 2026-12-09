@@ -77,6 +77,7 @@ class Planner:
     def __init__(self, root):
         self.root = Path(root).expanduser().resolve(strict=True)
         self.reads = {}
+        self.type_override = None
 
     def read(self, name, *, json_record=False):
         raw = tx.read_bytes(tx.safe_destination(self.root, name))
@@ -409,7 +410,7 @@ class Planner:
         }
         return self.finish(writes, capabilities, created_at, kind, blockers, warnings, summary)
 
-    def finish(self, writes, capabilities, created_at, kind, blockers, warnings, summary):
+    def finish(self, writes, capabilities, created_at, kind, blockers, warnings, summary, *, operation=None):
         for path, raw in writes.items():
             if path.endswith(".json") and path.startswith("Freeze/") and len(raw) > MAX_JSON:
                 blockers.append("Converted record exceeds the per-record limit: " + path)
@@ -424,13 +425,16 @@ class Planner:
             "capabilities": copy.deepcopy(capabilities),
             "read_set": self.reads,
             "writes": [
-                {"path": path, "before": self.reads[path], "after": tx.digest(raw), "bytes": len(raw)}
+                {"path": path, "before": self.reads[path], "after": tx.digest(raw),
+                 "bytes": len(raw) if raw is not None else 0}
                 for path, raw in sorted(writes.items())
             ],
             "blockers": blockers,
             "warnings": warnings,
             "summary": summary,
         }
+        if operation is not None:
+            report["operation"] = operation
         report["plan_sha256"] = tx.digest(json_bytes(report))
         return Plan(report, writes)
 
@@ -459,12 +463,16 @@ def apply(root, saved_plan, capabilities, *, fault=None):
         return apply_locked(root, saved_plan, capabilities, fault=fault)
 
 
-def apply_locked(root, saved_plan, capabilities, *, fault=None):
+def validate_saved_plan(root, saved_plan):
     if not isinstance(saved_plan, dict) or saved_plan.get("root") != str(Path(root).expanduser().resolve()):
         raise FreezeError("Migration plan belongs to a different project")
     unsigned = {k: v for k, v in saved_plan.items() if k != "plan_sha256"}
     if tx.digest(json_bytes(unsigned)) != saved_plan.get("plan_sha256"):
         raise FreezeError("Migration plan checksum does not match its contents")
+
+
+def apply_locked(root, saved_plan, capabilities, *, fault=None):
+    validate_saved_plan(root, saved_plan)
     # Explicitly recover first; a plan remains usable only if its original state was restored.
     tx.recover(root)
     if governance_registry(Path(root))[1] == "oppencouncil":

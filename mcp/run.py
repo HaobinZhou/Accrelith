@@ -11,10 +11,10 @@ from dataclasses import asdict, replace
 import uvicorn
 
 from oppenproject.auth import Store, configure_owner
-from oppenproject.catalog import Catalog
 from oppenproject.config import ROOT, Settings
 from oppenproject.server import create_app, create_mcp
 from oppenproject.tunnel import tunnel_command
+from oppenproject.vault import Vault
 
 
 def main():
@@ -25,7 +25,7 @@ def main():
     setup.add_argument("--public-url")
     setup.add_argument("--transport", choices=["http", "stdio"])
     setup.add_argument("--port", type=int)
-    setup.add_argument("--projects-file", help="Hot-reloaded JSON file listing exact project roots")
+    setup.add_argument("--vault-binding", help="Path to the Accrelith vault.local.json binding")
     setup.add_argument("--exclude-root", action="append")
     serve = sub.add_parser("serve")
     serve.add_argument("--transport", choices=["http", "stdio"])
@@ -33,8 +33,7 @@ def main():
     tunnel = sub.add_parser("tunnel", help="Use the official tunnel-client with this server over stdio")
     tunnel.add_argument("action", choices=["init", "doctor", "run"])
     tunnel.add_argument("--dry-run", action="store_true")
-    sub.add_parser("projects", help="Check explicitly registered projects without scanning")
-    sub.add_parser("scan", help="Compatibility alias for projects; no recursive scan")
+    sub.add_parser("vault", help="Show the bound vault and its visible root entries")
     capabilities = sub.add_parser("capabilities", help="Read-only v5 migration capability check")
     capabilities.add_argument("--project", required=True)
     sub.add_parser("rotate-password")
@@ -50,8 +49,8 @@ def main():
                 values[name] = getattr(args, name)
         if args.public_url and not args.transport:
             values["transport"] = "http"
-        if args.projects_file:
-            values["projects_file"] = args.projects_file
+        if args.vault_binding:
+            values["vault_binding"] = args.vault_binding
         if args.exclude_root:
             values["exclude_roots"] = args.exclude_root
         settings = Settings(**values)
@@ -83,16 +82,8 @@ def main():
             print(f"OAuth ready. Login passphrase file: {settings.state_dir / 'owner-access.txt'}")
         else:
             print("stdio ready. No HTTP listener or app-level OAuth credential is created.")
-    elif args.command in {"projects", "scan"}:
-        catalog = Catalog(settings)
-        report = catalog.refresh()
-        print(
-            json.dumps(
-                {"discovery": report, "projects": [p.public() for p in catalog.projects.values()]},
-                ensure_ascii=False,
-                indent=2,
-            )
-        )
+    elif args.command == "vault":
+        print(json.dumps(Vault(settings).list_files(".", 0, 100), ensure_ascii=False, indent=2))
     elif args.command == "rotate-password":
         configure_owner(settings, rotate=True)
         print("Password rotated and all authorizations revoked. Read .runtime/owner-access.txt locally.")
@@ -102,8 +93,7 @@ def main():
     else:
         os.umask(0o077)
         if settings.transport == "stdio":
-            catalog = Catalog(settings)
-            asyncio.run(create_mcp(settings, catalog).run_stdio_async())
+            asyncio.run(create_mcp(settings).run_stdio_async())
             return
         uvicorn.run(
             create_app(settings),

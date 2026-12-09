@@ -12,8 +12,7 @@ const configArg = args.find(arg => arg.startsWith('--config='));
 const config = JSON.parse(fs.readFileSync(configArg ? configArg.slice('--config='.length) :
   path.join(root, 'config.local.json')));
 const issuer = config.public_url;
-const scopes = config.discussion_mode === 'write'
-  ? 'governance:read discussion:read discussion:write' : 'governance:read';
+const scopes = 'obsidian:read';
 const callback = config.browser_test_callback || 'https://chatgpt.com/connector_platform_oauth_redirect';
 const verifier = crypto.randomBytes(48).toString('base64url');
 const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
@@ -44,9 +43,7 @@ let cspBlocked = false;
     phase = 'consent page';
     const consent = await page.goto(issuer + '/authorize?' + query);
     const policy = consent.headers()['referrer-policy'];
-    if (config.discussion_mode === 'write') {
-      assert((await page.locator('body').innerText()).includes('新建和编辑讨论文档'));
-    }
+    assert((await page.locator('body').innerText()).includes('只读访问 Obsidian'));
     const expectError = args.includes('--expect-origin-error');
     const invalidPassword = args.includes('--invalid-password');
     if (!expectError) {

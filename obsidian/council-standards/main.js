@@ -1,782 +1,1887 @@
-const { Plugin, Modal, Notice, MarkdownView, FileView, Component, MarkdownRenderer,
-    getFrontMatterInfo, parseYaml, stringifyYaml, TFolder } = require("obsidian");
-const { spawn } = require("child_process");
-const fs = require("fs");
-const os = require("os");
-const net = require("net");
-const crypto = require("crypto");
-const path = require("path");
+// Generated from plugin.cjs. Rebuild with npm run build in obsidian/.
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __commonJS = (cb, mod) => function __require() {
+  try {
+    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+  } catch (e) {
+    throw mod = 0, e;
+  }
+};
 
-const BASE = "Standards/规范总览.base";
-const REVIEW_FOLDER = "Standards/维护资料/审阅/";
-const CONTRACT_PAGE = "Standards/三级 · 项目证据契约/查看项目证据契约.md";
-const PROTOCOL_VIEW = "council-protocol-review";
-const PROTOCOL_COMMENTS = "Protocols/维护资料/评论";
-const PROTOCOL_HISTORY = "Protocols/维护资料/历史版本";
-const LEVELS = {required: "强制", default: "默认偏好", advisory: "建议"};
-const CATEGORIES = ["通用科研规范", "通用科研规范/数值一致性", "展示与写作规范", "展示与写作规范/表格格式", "通用工作规范"];
-
-function runLocal(app, request) {
-    const vault = fs.realpathSync(app.vault.adapter.getBasePath());
-    if (process.platform !== "win32") {
-        let address = path.join(vault, ".obsidian", ".council-standards.sock");
-        if (Buffer.byteLength(address) >= 100) {
-            const digest = crypto.createHash("sha256").update(vault).digest("hex").slice(0,16);
-            address = path.join("/tmp", "council-" + process.getuid() + "-" + digest, "editor.sock");
-        }
-        return new Promise((resolve, reject) => {
-            const socket = net.createConnection(address);
-            let buffer = "";
-            socket.setEncoding("utf8");
-            socket.setTimeout(12000, () => socket.destroy(new Error("本地 Accrelith 编辑服务响应超时")));
-            socket.on("error", error => reject(new Error("本地 Accrelith 编辑服务 · " + error.message)));
-            socket.on("connect", () => socket.write(JSON.stringify({vault, request}) + "\n"));
-            socket.on("data", chunk => { buffer += chunk; });
-            socket.on("end", () => {
-                try {
-                    const reply = JSON.parse(buffer);
-                    if (reply.error) throw new Error(reply.error);
-                    resolve(reply.result);
-                } catch (error) { reject(error); }
-            });
-        });
+// council-standards/protocol-history.cjs
+var require_protocol_history = __commonJS({
+  "council-standards/protocol-history.cjs"(exports2, module2) {
+    "use strict";
+    function headingName(title) {
+      return title.normalize("NFKC").trim().replace(/^(?:第[零〇一二三四五六七八九十百\d]+[章节]\s*|(?:\d+(?:\.\d+)*[.)、]?\s+))/u, "").replace(/[*_\x60]/g, "").trim().toLowerCase();
     }
-    const pluginSkill = path.join(os.homedir(), ".codex", "skills", "accrelith");
-    const root = process.env.ACCRELITH_DIRECTORY || process.env.OPPEN_COUNCIL_DIRECTORY || path.resolve(fs.realpathSync(pluginSkill), "../..");
-    const python = path.join(root, "council", ".venv", ...(process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"]));
-    const helper = path.join(root, "skills", "accrelith", "scripts", "accrelith.py");
-    return new Promise((resolve, reject) => {
-        const worker = spawn(python, [helper, "standards", "vault-action", "--in-vault", app.vault.adapter.getBasePath()],
-            {stdio: ["pipe", "pipe", "pipe"], windowsHide: true});
-        let stdout = "", stderr = "";
-        worker.on("error", reject);
-        worker.stdin.on("error", reject);
-        worker.stdout.setEncoding("utf8").on("data", chunk => { stdout += chunk; });
-        worker.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
-        worker.on("close", code => {
-            if (code !== 0) return reject(new Error(stderr.trim() || "Accrelith 操作失败"));
-            try { resolve(JSON.parse(stdout)); } catch (error) { reject(error); }
+    function outline(source, headings) {
+      const sections = [], parents = [];
+      function closeUntil(level, end) {
+        while (parents.length && parents.at(-1).level >= level) {
+          const section = parents.pop();
+          section.body = source.slice(section.start, end).trim().replace(/\r\n/g, "\n");
+        }
+      }
+      for (const [i, heading] of headings.entries()) {
+        const { level, position } = heading;
+        closeUntil(level, position.start.offset);
+        if (i === 0 && level === 1) continue;
+        const title = heading.heading.trim();
+        const parent = parents.at(-1);
+        const name = headingName(title);
+        const section = {
+          title,
+          name,
+          level,
+          index: sections.length,
+          start: position.end.offset,
+          parent: parent?.key || "",
+          key: JSON.stringify([...parent?.parts || [], name]),
+          parts: [...parent?.parts || [], name],
+          path: parent ? parent.path + " › " + title : title
+        };
+        sections.push(section);
+        parents.push(section);
+      }
+      closeUntil(0, source.length);
+      return sections;
+    }
+    function editionNumber(label) {
+      const numbered = label.match(/(?:审阅稿|修订稿|edition|revision|draft)\s*[v.#]?\s*(\d+)/iu) || label.match(/第\s*(\d+)\s*[稿版]/u) || label.match(/^\s*v(\d+)\b/iu);
+      if (numbered) return Number(numbered[1]);
+      const chinese = label.match(/第([一二三四五六七八九十])(?:稿|版)/u);
+      return chinese ? "一二三四五六七八九十".indexOf(chinese[1]) + 1 : null;
+    }
+    function orderEditions(current, records, parents, isArchive) {
+      const chain = [current], seen = /* @__PURE__ */ new Set([current.hash]);
+      let cursor = current.hash;
+      while (Object.hasOwn(parents, cursor)) {
+        const parent = parents[cursor];
+        if (parent === null) return { versions: chain.reverse(), unordered: [] };
+        if (seen.has(parent)) throw Error("版本关系成环，无法显示可信的章节历史。");
+        const record = records.get(parent);
+        if (!record) throw Error("上一版原稿尚未同步，请稍后再打开章节历史。");
+        seen.add(parent);
+        chain.push(record);
+        cursor = parent;
+      }
+      chain.reverse();
+      const legacy = [...records.values()].filter((v) => !seen.has(v.hash) && !Object.hasOwn(parents, v.hash));
+      const oldest = editionNumber(chain[0].edition);
+      const numbers = legacy.map((v) => editionNumber(v.edition));
+      if (oldest !== null && numbers.every((n) => n !== null) && (/* @__PURE__ */ new Set([oldest, ...numbers])).size === numbers.length + 1) {
+        const earlier = legacy.filter((v) => editionNumber(v.edition) < oldest).sort((a, b) => editionNumber(a.edition) - editionNumber(b.edition));
+        return { versions: [...earlier, ...chain], unordered: [] };
+      }
+      if (!isArchive && legacy.length === 1) return { versions: [legacy[0], ...chain], unordered: [] };
+      return { versions: chain, unordered: legacy };
+    }
+    function pairSections(before, after, keys = [(s) => s.key, (s) => s.key + "\n" + s.body, (s) => s.name, (s) => s.body]) {
+      const previous = new Set(before), incoming = new Set(after), pairs = /* @__PURE__ */ new Map();
+      function indexBy(items, keyOf) {
+        const index = /* @__PURE__ */ new Map();
+        for (const item of items) {
+          const key = keyOf(item);
+          if (key) index.set(key, index.has(key) ? null : item);
+        }
+        return index;
+      }
+      for (const keyOf of keys) {
+        const older = indexBy(previous, keyOf), newer = indexBy(incoming, keyOf);
+        for (const [key, next] of newer) {
+          const prior = older.get(key);
+          if (!prior || !next) continue;
+          pairs.set(next, prior);
+          previous.delete(prior);
+          incoming.delete(next);
+        }
+      }
+      return { pairs, removed: [...previous] };
+    }
+    function timeline({ versions, unordered }) {
+      const histories = [];
+      let active = /* @__PURE__ */ new Map(), previous = null;
+      for (const version of versions) {
+        const { pairs, removed } = pairSections(previous?.sections || [], version.sections);
+        const inactive = new Map(histories.filter((h) => h.events.at(-1)?.kind === "删除").map((h) => [h.last, h]));
+        const restored = pairSections(
+          [...inactive.keys()],
+          version.sections.filter((s) => !pairs.has(s)),
+          [(s) => s.key, (s) => s.key + "\n" + s.body]
+        ).pairs;
+        const next = /* @__PURE__ */ new Map();
+        for (const section of version.sections) {
+          const prior = pairs.get(section);
+          let history = active.get(prior) || inactive.get(restored.get(section));
+          if (!history) {
+            history = { events: [], last: section };
+            histories.push(history);
+          }
+          const kind = restored.has(section) ? "恢复" : !prior ? !previous && unordered.length ? "本版记录" : "新增" : prior.name !== section.name ? "改名" : prior.parent !== section.parent ? "移动" : prior.body !== section.body ? "修改" : "";
+          if (kind) history.events.push({ kind, previous, version, before: prior, after: section });
+          history.last = section;
+          next.set(section, history);
+        }
+        for (const section of removed) {
+          active.get(section).events.push({ kind: "删除", previous, version, before: section });
+        }
+        active = next;
+        previous = version;
+      }
+      const deleted = histories.filter((h) => h.events.at(-1).kind === "删除");
+      for (const other of unordered) {
+        const { pairs, removed } = pairSections(other.sections, previous.sections);
+        for (const [section, prior] of pairs) {
+          if (section.body !== prior.body || section.name !== prior.name)
+            active.get(section).events.push({ kind: "版本对照", previous: other, version: previous, before: prior, after: section });
+        }
+        for (const section of removed) deleted.push({ last: section, events: [
+          { kind: "旧稿可见", previous: other, version: previous, before: section }
+        ] });
+      }
+      return { active, deleted, unordered: unordered.length > 0 };
+    }
+    function comparisonUnits(text) {
+      const sentences = new Intl.Segmenter("zh", { granularity: "sentence" });
+      const units = [];
+      function add(start, end) {
+        const key = text.slice(start, end).trim();
+        if (key) units.push({ key, start, end });
+      }
+      let offset = 0, fence = null;
+      for (const line of text.split("\n")) {
+        const end = offset + line.length;
+        const marker = line.match(/^ {0,3}(\x60{3,}|~{3,})(.*)$/u);
+        if (fence) {
+          if (marker && marker[1][0] === fence.char && marker[1].length >= fence.length && !marker[2].trim()) {
+            add(fence.start, end);
+            fence = null;
+          }
+        } else if (marker) {
+          fence = { char: marker[1][0], length: marker[1].length, start: offset };
+        } else if (/^\s*(?:\||[#>*-]|\d+[.)]\s|\[\^[^\]]+\]:)/u.test(line)) {
+          add(offset, end);
+        } else {
+          const protectedLine = line.replace(
+            /\[\^[^\]]+\]|\[\[[^\]]+\]\]|\[[^\]]*\]\([^)]*\)|\x60[^\x60]+\x60|\*\*.+?\*\*|__.+?__/gu,
+            (match) => "字".repeat(match.length)
+          );
+          let used = 0;
+          for (const part of sentences.segment(protectedLine)) {
+            const start = Math.max(used, part.index);
+            let stop = part.index + part.segment.length;
+            if (stop <= start) continue;
+            const citations = line.slice(stop).match(/^(?:[ \t]*\[\^[^\]]+\])+/u);
+            if (citations) stop += citations[0].length;
+            add(offset + start, offset + stop);
+            used = stop;
+          }
+        }
+        offset = end + 1;
+      }
+      if (fence) add(fence.start, text.length);
+      return units;
+    }
+    function footnoteIndex(source, definitions, references) {
+      const entries = /* @__PURE__ */ new Map(), numbers = /* @__PURE__ */ new Map();
+      for (const ref of references) {
+        if (!numbers.has(ref.id)) numbers.set(ref.id, numbers.size + 1);
+      }
+      for (const { id, position } of definitions) {
+        if (!entries.has(id)) entries.set(id, {
+          number: numbers.get(id),
+          markdown: source.slice(position.start.offset, position.end.offset)
         });
-        worker.stdin.end(JSON.stringify(request));
-    });
-}
-
-function button(parent, label, action, handler, cls) {
-    const el = parent.createEl("button", {text: label, cls, attr: {"data-council-action": action, type: "button"}});
-    el.onclick = async () => {
-        el.disabled = true;
-        try { await handler(); } catch (error) { new Notice(error.message, 9000); }
-        finally { el.disabled = false; }
+      }
+      return entries;
+    }
+    function withFootnotes(markdown, footnotes) {
+      const definitions = /* @__PURE__ */ new Set();
+      for (const ref of markdown.matchAll(/\[\^([^\]\n]+)\]/gu)) {
+        const entry = footnotes.get(ref[1]);
+        if (entry) definitions.add(entry.markdown);
+      }
+      return definitions.size ? markdown + "\n\n" + [...definitions].join("\n\n") : markdown;
+    }
+    function previewMarkdown(fragment, sectionBody, identifyContext = false) {
+      const lines = fragment.split("\n"), sourceLines = sectionBody.split("\n");
+      const divider = /^(?:\s*\|\s*:?-+:?\s*)+\|\s*$/u;
+      const preview = [];
+      let fence = "";
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const marker = line.match(/^ {0,3}(\x60{3,}|~{3,})(.*)$/u);
+        if (fence || marker) {
+          preview.push(line);
+          if (!fence) fence = marker[1];
+          else if (marker && marker[1].startsWith(fence) && !marker[2].trim()) fence = "";
+          continue;
+        }
+        if (line.startsWith("|") && !lines[i - 1]?.startsWith("|") && !divider.test(lines[i + 1] || "")) {
+          const where = sourceLines.findIndex((l) => l.trim() === line);
+          if (where >= 0 && sourceLines.findIndex((l, index) => index > where && l.trim() === line) === -1) {
+            let first = where;
+            while (first > 0 && sourceLines[first - 1].trim().startsWith("|")) first--;
+            if (where > first + 1 && divider.test(sourceLines[first + 1])) {
+              const header = sourceLines[first].trimEnd();
+              preview.push("", identifyContext ? header.replace(
+                /\|?$/u,
+                ' <span class="council-column-context"></span> |'
+              ) : header, sourceLines[first + 1]);
+            }
+          }
+        }
+        preview.push(line.replace(/^\[\^[^\]]+\]:\s*/u, "- "));
+      }
+      return preview.join("\n");
+    }
+    function changedRanges(a, b) {
+      let start = 0, endA = a.length, endB = b.length;
+      while (start < endA && start < endB && a[start].key === b[start].key) start++;
+      while (endA > start && endB > start && a[endA - 1].key === b[endB - 1].key) {
+        endA--;
+        endB--;
+      }
+      const n = endA - start, m = endB - start;
+      if (!n && !m) return [];
+      if (!n || !m) return [{ before: [start, endA], after: [start, endB] }];
+      if (n * m > 1e6) {
+        const positions = /* @__PURE__ */ new Map(), middle = start + m / 2;
+        for (let j3 = start; j3 < endB; j3++) {
+          const prior = positions.get(b[j3].key);
+          if (prior === void 0 || Math.abs(j3 - middle) < Math.abs(prior - middle)) positions.set(b[j3].key, j3);
+        }
+        let anchor, best = Infinity;
+        for (let i3 = start; i3 < endA; i3++) {
+          const j3 = positions.get(a[i3].key);
+          if (j3 === void 0) continue;
+          const distance = Math.abs((i3 - start) / n - 0.5) + Math.abs((j3 - start) / m - 0.5);
+          if (distance < best) {
+            best = distance;
+            anchor = [i3, j3];
+          }
+        }
+        if (!anchor) return [{ before: [start, endA], after: [start, endB] }];
+        const [i2, j2] = anchor;
+        const flank = (fromA, toA, fromB, toB) => changedRanges(a.slice(fromA, toA), b.slice(fromB, toB)).map((block) => ({
+          before: block.before.map((k) => fromA + k),
+          after: block.after.map((k) => fromB + k)
+        }));
+        return [...flank(start, i2, start, j2), ...flank(i2 + 1, endA, j2 + 1, endB)];
+      }
+      const lengths = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+      for (let i2 = n - 1; i2 >= 0; i2--)
+        for (let j2 = m - 1; j2 >= 0; j2--)
+          lengths[i2][j2] = a[start + i2].key === b[start + j2].key ? lengths[i2 + 1][j2 + 1] + 1 : Math.max(lengths[i2 + 1][j2], lengths[i2][j2 + 1]);
+      const blocks = [];
+      let i = 0, j = 0, oldStart = 0, newStart = 0;
+      function flush() {
+        if (oldStart !== i || newStart !== j)
+          blocks.push({ before: [start + oldStart, start + i], after: [start + newStart, start + j] });
+      }
+      while (i < n || j < m) {
+        if (i < n && j < m && a[start + i].key === b[start + j].key) {
+          flush();
+          oldStart = ++i;
+          newStart = ++j;
+        } else if (i < n && (j === m || lengths[i + 1][j] >= lengths[i][j + 1])) {
+          i++;
+        } else {
+          j++;
+        }
+      }
+      flush();
+      return blocks;
+    }
+    function changes(before, after) {
+      const a = comparisonUnits(before), b = comparisonUnits(after);
+      const excerpt = (text, units, [start, end]) => start === end ? "" : text.slice(units[start].start, units[end - 1].end).trim();
+      return changedRanges(a, b).map((block) => ({
+        before: excerpt(before, a, block.before),
+        after: excerpt(after, b, block.after)
+      }));
+    }
+    var words = new Intl.Segmenter("zh", { granularity: "word" });
+    function renderedWords(body, footnotes) {
+      const tokens = [], nodes = [];
+      if (!body) return { tokens, nodes };
+      const walker = body.ownerDocument.createTreeWalker(body, body.ownerDocument.defaultView.NodeFilter.SHOW_TEXT);
+      let offset = 0, run = "", block, region, group = -1, link = "";
+      function flush() {
+        const base = offset - run.length;
+        for (const { segment, index, isWordLike } of words.segment(run)) {
+          if (segment.trim()) tokens.push({
+            key: "text\0" + link + "\0" + segment,
+            start: base + index,
+            end: base + index + segment.length,
+            group,
+            weight: isWordLike ? segment.length : 0
+          });
+        }
+        run = "";
+      }
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const el = node.parentElement;
+        if (!node.length || el.closest(".footnotes,[hidden],[aria-hidden=true],.council-history-context,script,style,svg")) continue;
+        const button2 = el.closest("button");
+        if (button2 && !button2.dataset.footref) continue;
+        const currentBlock = el.closest("p,li,td,th,pre,h1,h2,h3,h4,h5,h6,blockquote") || body;
+        const currentRegion = el.closest("tr") || currentBlock;
+        const currentLink = el.closest("a")?.getAttribute("href") || "";
+        if (currentBlock !== block || currentRegion !== region || currentLink !== link || button2) flush();
+        if (currentRegion !== region) {
+          region = currentRegion;
+          group++;
+        }
+        block = currentBlock;
+        link = currentLink;
+        nodes.push({ node, start: offset, end: offset + node.length });
+        if (button2) {
+          const id = button2.dataset.footref;
+          tokens.push({
+            key: "ref\0" + id + "\0" + (footnotes?.get(id)?.markdown || ""),
+            start: offset,
+            end: offset + node.length,
+            group,
+            weight: 1
+          });
+        } else run += node.data;
+        offset += node.length;
+      }
+      flush();
+      return { tokens, nodes };
+    }
+    function inlineRanges(old, updated) {
+      const edits = changedRanges(old, updated);
+      if (!edits.length || !old.length || !updated.length || old[0].group === old.at(-1).group && updated[0].group === updated.at(-1).group)
+        return edits;
+      const runs = [], pairs = /* @__PURE__ */ new Map(), bestOld = /* @__PURE__ */ new Map(), bestNew = /* @__PURE__ */ new Map();
+      let i = 0, j = 0;
+      for (const edit of [...edits, { before: [old.length, old.length], after: [updated.length, updated.length] }]) {
+        while (i < edit.before[0]) {
+          const a = old[i].group, b = updated[j].group, key = a + ":" + b;
+          let pair = pairs.get(key);
+          if (!pair) {
+            pair = { a, b, weight: 0 };
+            pairs.set(key, pair);
+          }
+          const start = i, next = j;
+          let weight = 0;
+          while (i < edit.before[0] && old[i].group === a && updated[j].group === b) {
+            weight += old[i].weight;
+            i++;
+            j++;
+          }
+          pair.weight += weight;
+          runs.push({ start, next, count: i - start, weight, pair });
+        }
+        i = edit.before[1];
+        j = edit.after[1];
+      }
+      for (const pair of pairs.values()) {
+        if (pair.weight > (bestOld.get(pair.a)?.weight || 0)) bestOld.set(pair.a, pair);
+        if (pair.weight > (bestNew.get(pair.b)?.weight || 0)) bestNew.set(pair.b, pair);
+      }
+      const result = [];
+      i = 0;
+      j = 0;
+      for (const { start, next, count, weight, pair } of runs) {
+        const wholeBlock = weight > 0 && (old[start - 1]?.group !== pair.a && old[start + count]?.group !== pair.a || updated[next - 1]?.group !== pair.b && updated[next + count]?.group !== pair.b);
+        if ((bestOld.get(pair.a) !== pair || bestNew.get(pair.b) !== pair) && (count < 2 || weight < 8) && !wholeBlock) continue;
+        if (i < start || j < next) result.push({ before: [i, start], after: [j, next] });
+        i = start + count;
+        j = next + count;
+      }
+      if (i < old.length || j < updated.length) result.push({ before: [i, old.length], after: [j, updated.length] });
+      return result;
+    }
+    function markRuns({ nodes, tokens }, blocks, side, tag, cls) {
+      const ranges = [];
+      for (const block of blocks) {
+        const [first, end] = block[side];
+        if (first !== end) ranges.push({ start: tokens[first].start, end: tokens[end - 1].end });
+      }
+      let index = 0;
+      for (const { node, start, end } of nodes) {
+        while (index < ranges.length && ranges[index].end <= start) index++;
+        if (index === ranges.length) break;
+        if (ranges[index].start >= end || !node.data.trim()) continue;
+        const fragment = node.ownerDocument.createDocumentFragment();
+        let cursor = 0;
+        for (let i = index; i < ranges.length && ranges[i].start < end; i++) {
+          const left = Math.max(start, ranges[i].start) - start;
+          const right = Math.min(end, ranges[i].end) - start;
+          if (cursor < left) fragment.append(node.data.slice(cursor, left));
+          const mark = node.ownerDocument.createElement(tag);
+          mark.className = cls;
+          mark.textContent = node.data.slice(left, right);
+          fragment.append(mark);
+          cursor = right;
+        }
+        if (cursor < node.length) fragment.append(node.data.slice(cursor));
+        node.replaceWith(fragment);
+      }
+    }
+    function markRevisions(before, after, oldFootnotes, newFootnotes) {
+      const old = renderedWords(before, oldFootnotes), updated = renderedWords(after, newFootnotes);
+      const blocks = inlineRanges(old.tokens, updated.tokens);
+      markRuns(old, blocks, "before", "del", "council-revision-removed");
+      markRuns(updated, blocks, "after", "mark", "council-revision-added");
+    }
+    module2.exports = {
+      headingName,
+      outline,
+      orderEditions,
+      pairSections,
+      timeline,
+      changes,
+      previewMarkdown,
+      footnoteIndex,
+      withFootnotes,
+      inlineRanges,
+      markRevisions
     };
-    return el;
+  }
+});
+
+// council-standards/protocol-annotations.cjs
+var require_protocol_annotations = __commonJS({
+  "council-standards/protocol-annotations.cjs"(exports2, module2) {
+    var compact = (text) => text.replace(/\s/g, "");
+    var headers = "h1,h2,h3,h4,h5,h6";
+    function passageIndex(article, originalRows) {
+      const pending = [article];
+      const parts = [];
+      let text = "", heading = null;
+      while (pending.length) {
+        const node = pending.pop();
+        if (node.nodeType !== 3) {
+          if (node.matches?.("button,script,style,[hidden],.council-table-tools,.heading-collapse-indicator,.collapse-indicator"))
+            continue;
+          const children = originalRows?.get(node) || node.childNodes;
+          for (let i = children.length - 1; i >= 0; i--) pending.push(children[i]);
+          continue;
+        }
+        const parent = node.parentElement;
+        const value = compact(node.data);
+        if (!value.length) continue;
+        const title = parent.closest(headers);
+        if (title) heading = title;
+        parts.push({ node, start: text.length, end: text.length + value.length, heading, title });
+        text += value;
+      }
+      return { text, parts };
+    }
+    function selectedPassage(article, originalRows) {
+      const selection = article.ownerDocument.getSelection();
+      if (!selection?.rangeCount || selection.isCollapsed) return {};
+      const range = selection.getRangeAt(0);
+      if (!article.contains(range.commonAncestorContainer)) return {};
+      const { parts } = passageIndex(article, originalRows);
+      const pieces = [];
+      for (const part of parts) {
+        const { node } = part;
+        if (!range.intersectsNode(node) || node.parentElement.closest(".council-table-filtered")) continue;
+        const from = range.startContainer === node ? range.startOffset : 0;
+        const to = range.endContainer === node ? range.endOffset : node.length;
+        const piece = node.data.slice(from, to);
+        if (piece) pieces.push({
+          node,
+          piece,
+          heading: part.heading,
+          start: part.start + compact(node.data.slice(0, from)).length
+        });
+      }
+      pieces.sort((a, b) => a.node.compareDocumentPosition(b.node) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+      const ranges = [];
+      for (const { start, piece } of pieces) {
+        const end = start + compact(piece).length;
+        if (end === start) continue;
+        if (ranges.at(-1)?.[1] === start) ranges.at(-1)[1] = end;
+        else ranges.push([start, end]);
+      }
+      if (!ranges.length) return {};
+      const rendered = selection.toString().trim(), joined = pieces.map((p) => p.piece).join("").trim();
+      return {
+        section: pieces[0].heading?.textContent || "整篇方案",
+        quote_start: ranges[0][0],
+        quote: compact(rendered) === compact(joined) ? rendered : joined,
+        ...ranges.length > 1 ? { quote_ranges: ranges } : {}
+      };
+    }
+    function locate(index, props) {
+      const quote = compact(props.quote || "");
+      if (!quote) {
+        if (props.section === "整篇方案") return null;
+        const title = index.parts.filter((p) => p.title && p.title.textContent === props.section);
+        if (!title.length || title[0].title !== title.at(-1).title) return null;
+        return { start: title[0].start, end: title.at(-1).end };
+      }
+      const inSection = (start) => props.section === "整篇方案" || index.parts.find((p) => p.end > start)?.heading?.textContent === props.section;
+      const offset = props.quote_start;
+      if (Number.isSafeInteger(offset) && offset >= 0 && index.text.startsWith(quote, offset) && inSection(offset))
+        return { start: offset, end: offset + quote.length };
+      let found;
+      for (let at = index.text.indexOf(quote); at !== -1; at = index.text.indexOf(quote, at + 1)) {
+        if (!inSection(at)) continue;
+        if (found !== void 0) return null;
+        found = at;
+      }
+      return found === void 0 ? null : { start: found, end: found + quote.length };
+    }
+    var ProtocolAnnotations = class {
+      constructor(article, originalRows) {
+        this.article = article;
+        this.originalRows = originalRows;
+        const popup = this.popup = article.ownerDocument.createElement("div");
+        popup.className = "council-thread-popup";
+        popup.setAttribute("popover", "auto");
+        popup.setAttribute("role", "dialog");
+        popup.setAttribute("aria-label", "原文评论");
+        article.after(popup);
+        popup.onmouseenter = () => clearTimeout(this.timer);
+        popup.onmouseleave = () => this.leave();
+        popup.ontoggle = () => {
+          if (!popup.matches(":popover-open")) popup.empty();
+        };
+        popup.addEventListener("click", (e) => {
+          if (e.target.closest(".council-actions button")) popup.hidePopover();
+        }, true);
+        this.onScroll = () => popup.hidePopover();
+        article.parentElement.addEventListener("scroll", this.onScroll);
+      }
+      dispose() {
+        clearTimeout(this.timer);
+        this.article.parentElement?.removeEventListener("scroll", this.onScroll);
+        this.popup.remove();
+      }
+      leave() {
+        clearTimeout(this.timer);
+        if (!this.pinned) this.timer = setTimeout(() => this.popup.hidePopover(), 220);
+      }
+      show(mark, roots, start, pinned, event) {
+        clearTimeout(this.timer);
+        const popup = this.popup;
+        if (popup.matches(":popover-open") && this.pinned && !pinned) return;
+        this.openStart = start;
+        this.pinned = pinned;
+        this.openIds = roots.map((root) => root.id);
+        popup.empty();
+        const close = popup.createEl("button", { text: "关闭", cls: "council-thread-close" });
+        close.onclick = () => {
+          popup.hidePopover();
+          mark.focus({ preventScroll: true });
+        };
+        this.render(popup, roots);
+        if (!popup.matches(":popover-open")) popup.showPopover();
+        const window = mark.ownerDocument.defaultView;
+        const rects = Array.from(mark.getClientRects());
+        const rect = rects.find((r) => event && event.clientY >= r.top && event.clientY <= r.bottom) || mark.getBoundingClientRect();
+        const gap = 4, margin = 8;
+        const left = Math.max(margin, Math.min(rect.left, window.innerWidth - popup.offsetWidth - margin));
+        const top = rect.bottom + gap + popup.offsetHeight <= window.innerHeight - margin ? rect.bottom + gap : Math.max(margin, rect.top - popup.offsetHeight - gap);
+        popup.style.left = left + "px";
+        popup.style.top = top + "px";
+        if (event?.type === "keydown") close.focus({ preventScroll: true });
+      }
+      update(roots, render) {
+        const { article, popup } = this;
+        this.render = render;
+        const openIds = popup.matches(":popover-open") ? this.openIds : null;
+        clearTimeout(this.timer);
+        const parents = /* @__PURE__ */ new Set();
+        for (const mark of article.querySelectorAll(".council-comment-anchor")) {
+          parents.add(mark.parentNode);
+          mark.replaceWith(...mark.childNodes);
+        }
+        for (const parent of parents) parent.normalize();
+        const index = passageIndex(article, this.originalRows);
+        const ranges = [];
+        for (const root of roots) {
+          const pieces = root.properties.quote_ranges;
+          if (Array.isArray(pieces) && pieces.length && pieces.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isSafeInteger) && p[0] >= 0 && p[0] < p[1] && p[1] <= index.text.length) && pieces.map(([a, b]) => index.text.slice(a, b)).join("") === compact(root.properties.quote || "")) {
+            for (const [start, end] of pieces) ranges.push({ start, end, root });
+            continue;
+          }
+          const range = locate(index, root.properties);
+          if (range) ranges.push({ ...range, root });
+        }
+        const focusable = /* @__PURE__ */ new Set();
+        let reopen;
+        for (const { node, start, end } of index.parts) {
+          const hits = ranges.filter((r) => r.start < end && r.end > start);
+          if (!hits.length) continue;
+          const cuts = /* @__PURE__ */ new Set([start, end]);
+          for (const hit of hits) {
+            cuts.add(Math.max(start, hit.start));
+            cuts.add(Math.min(end, hit.end));
+          }
+          const boundaries = [...cuts].sort((a, b) => a - b);
+          const offsets = [];
+          for (let i = 0; i < node.length; i++) if (/\S/.test(node.data[i])) offsets.push(i);
+          const fragment = node.ownerDocument.createDocumentFragment();
+          let raw = 0;
+          for (let i = 1; i < boundaries.length; i++) {
+            const from = boundaries[i - 1], to = boundaries[i];
+            const threads = hits.filter((r) => r.start <= from && r.end >= to).map((r) => r.root);
+            if (!threads.length) continue;
+            const a = offsets[from - start], b = offsets[to - start - 1] + 1;
+            fragment.append(node.data.slice(raw, a));
+            const mark = node.ownerDocument.createElement("span");
+            mark.className = "council-comment-anchor";
+            mark.textContent = node.data.slice(a, b);
+            mark.setAttribute("role", "button");
+            mark.setAttribute("aria-haspopup", "dialog");
+            const group = threads.map((r) => r.id).join("/");
+            mark.tabIndex = focusable.has(group) ? -1 : 0;
+            focusable.add(group);
+            const show = (pinned, event) => this.show(mark, threads, from, pinned, event);
+            mark.onmouseenter = (e) => {
+              if (!e.buttons) show(false, e);
+            };
+            mark.onmouseleave = () => this.leave();
+            mark.onclick = (e) => {
+              if (e.metaKey || e.ctrlKey || !mark.ownerDocument.getSelection().isCollapsed) return;
+              e.preventDefault();
+              show(true, e);
+            };
+            mark.onkeydown = (e) => {
+              if (e.key !== "Enter" && e.key !== " ") return;
+              e.preventDefault();
+              show(true, e);
+            };
+            if (openIds && from <= this.openStart && this.openStart < to && threads.some((r) => openIds.includes(r.id)))
+              reopen = show;
+            fragment.append(mark);
+            raw = b;
+          }
+          fragment.append(node.data.slice(raw));
+          node.replaceWith(fragment);
+        }
+        if (reopen) reopen(this.pinned);
+        else if (openIds) popup.hidePopover();
+      }
+    };
+    module2.exports = { ProtocolAnnotations, selectedPassage };
+  }
+});
+
+// council-standards/reading-tables.cjs
+var require_reading_tables = __commonJS({
+  "council-standards/reading-tables.cjs"(exports2, module2) {
+    var originalRows = /* @__PURE__ */ new WeakMap();
+    var collator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
+    function cellText(cell) {
+      if (!cell) return "";
+      const copy = cell.cloneNode(true);
+      for (const br of copy.querySelectorAll("br")) br.replaceWith(" ");
+      return copy.textContent.replace(/\s+/g, " ").trim();
+    }
+    function numeric(text) {
+      if (!/^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?$/i.test(text)) return NaN;
+      return Number(text.replace(/[,％%]/g, "")) / (text.endsWith("%") ? 100 : 1);
+    }
+    function compare(left, right, direction) {
+      if (!left || !right) return Number(!left) - Number(!right);
+      const a = numeric(left), b = numeric(right);
+      if (Number.isFinite(a) && Number.isFinite(b)) return direction * (a - b);
+      if (Number.isFinite(a) !== Number.isFinite(b)) return direction * (Number.isFinite(a) ? -1 : 1);
+      return direction * collator.compare(left, right);
+    }
+    function enableTable(table, setIcon2) {
+      const header = table.tHead?.rows[0];
+      if (!header?.cells.length || !table.tBodies.length || originalRows.has(table.tBodies[0])) return;
+      const labels = [...header.cells].map((cell, i) => cellText(cell) || "第 " + (i + 1) + " 列");
+      const groups = [], all = [];
+      for (const body of table.tBodies) {
+        const rows = [...body.rows];
+        originalRows.set(body, rows);
+        let group = { body, rows: [] };
+        groups.push(group);
+        for (const row of rows) {
+          const cells = [...row.cells], values = cells.map(cellText);
+          const bold = cells[0]?.querySelector("strong,b");
+          const isHeading = labels.length > 1 && values[0] && values.slice(1).every((v) => !v) && (cells[0].colSpan === labels.length || bold && cellText(bold) === values[0]);
+          if (isHeading) {
+            group = { body, heading: row, rows: [] };
+            groups.push(group);
+          } else {
+            const entry = { row, values };
+            group.rows.push(entry);
+            all.push(entry);
+          }
+        }
+      }
+      const status = table.ownerDocument.createElement("div");
+      status.className = "council-table-tools council-table-status";
+      status.hidden = true;
+      table.after(status);
+      const count = status.createSpan({ attr: { "aria-live": "polite" } });
+      const reset = status.createEl("button", { text: "重置本表", attr: { type: "button" } });
+      const popup = table.ownerDocument.createElement("div");
+      popup.className = "council-table-tools council-column-menu";
+      popup.setAttribute("popover", "auto");
+      popup.setAttribute("role", "dialog");
+      status.after(popup);
+      const filters = /* @__PURE__ */ new Map(), triggers = [];
+      let sort = null, active = -1, visible = all.length;
+      function update(reorder = false) {
+        visible = 0;
+        for (const group of groups) {
+          let matches = 0;
+          for (const { row, values } of group.rows) {
+            const show = [...filters].every(([i, f]) => {
+              const value = values[i] || "";
+              return (f.exact === null || value === f.exact) && value.toLocaleLowerCase().includes(f.query);
+            });
+            row.classList.toggle("council-table-filtered", !show);
+            if (show) matches++;
+          }
+          if (group.heading) group.heading.classList.toggle("council-table-filtered", filters.size > 0 && !matches);
+          visible += matches;
+          if (reorder) {
+            const ordered = sort ? group.rows.slice().sort((a, b) => compare(a.values[sort.i] || "", b.values[sort.i] || "", sort.direction)) : group.rows;
+            if (group.heading) group.body.append(group.heading);
+            for (const { row } of ordered) group.body.append(row);
+          }
+        }
+        for (const [i, trigger] of triggers.entries()) {
+          const direction = sort?.i === i ? sort.direction : 0;
+          const filtered = filters.has(i);
+          trigger.classList.toggle("is-active", !!direction || filtered);
+          setIcon2(trigger, direction ? direction > 0 ? "arrow-up" : "arrow-down" : "list-filter");
+          const title = labels[i] + " · 筛选与排序" + (filtered ? " · 已筛选" : "") + (direction ? direction > 0 ? " · 升序" : " · 降序" : "");
+          trigger.title = title;
+          trigger.setAttribute("aria-label", title);
+          if (direction) header.cells[i].setAttribute("aria-sort", direction > 0 ? "ascending" : "descending");
+          else header.cells[i].removeAttribute("aria-sort");
+        }
+        status.hidden = !filters.size && !sort;
+        count.textContent = "显示 " + visible + " / " + all.length + " 行";
+        const feedback = popup.querySelector(".council-column-count");
+        if (feedback) feedback.textContent = count.textContent;
+      }
+      function open(i) {
+        if (active === i && popup.matches(":popover-open")) {
+          popup.hidePopover();
+          return;
+        }
+        active = i;
+        popup.empty();
+        popup.setAttribute("aria-label", labels[i] + "的筛选与排序");
+        popup.createEl("strong", { text: labels[i] });
+        const sorts = popup.createDiv({ cls: "council-column-sorts" });
+        for (const [direction, label] of [[1, "升序"], [-1, "降序"], [0, "原顺序"]]) {
+          const action = sorts.createEl("button", { text: label, attr: {
+            type: "button",
+            "aria-pressed": String(direction ? sort?.i === i && direction === sort.direction : !sort)
+          } });
+          action.onclick = () => {
+            sort = direction ? { i, direction } : null;
+            update(true);
+            popup.hidePopover();
+            triggers[i].focus({ preventScroll: true });
+          };
+        }
+        const current = filters.get(i);
+        const search = popup.createEl("input", { attr: {
+          type: "search",
+          placeholder: "输入关键词",
+          "aria-label": "按本列关键词筛选"
+        } });
+        search.value = current?.text || "";
+        const exact = popup.createEl("select", { attr: { "aria-label": "按本列值筛选" } });
+        exact.createEl("option", { text: "全部值", attr: { value: "all" } });
+        const values = [...new Set(all.map((r) => r.values[i] || ""))].sort(collator.compare);
+        for (const [index, value] of values.entries()) {
+          const option = exact.createEl("option", { text: value || "（空白）", attr: { value: String(index) } });
+          option.selected = current?.exact === value;
+        }
+        function filter() {
+          const value = exact.value === "all" ? null : values[Number(exact.value)];
+          const query = search.value.trim().toLocaleLowerCase();
+          if (value === null && !query) filters.delete(i);
+          else filters.set(i, { exact: value, query, text: search.value });
+          update();
+        }
+        search.oninput = exact.onchange = filter;
+        const footer = popup.createDiv({ cls: "council-column-footer" });
+        footer.createSpan({ cls: "council-column-count", text: count.textContent, attr: { "aria-live": "polite" } });
+        const clear = footer.createEl("button", { text: "清除此列筛选", attr: { type: "button" } });
+        clear.onclick = () => {
+          search.value = "";
+          exact.value = "all";
+          filter();
+        };
+        if (!popup.matches(":popover-open")) popup.showPopover();
+        triggers[i].setAttribute("aria-expanded", "true");
+        const rect = triggers[i].getBoundingClientRect(), win = table.ownerDocument.defaultView;
+        popup.style.left = Math.max(8, Math.min(rect.left, win.innerWidth - popup.offsetWidth - 8)) + "px";
+        popup.style.top = (rect.bottom + 4 + popup.offsetHeight <= win.innerHeight - 8 ? rect.bottom + 4 : Math.max(8, rect.top - popup.offsetHeight - 4)) + "px";
+        search.focus({ preventScroll: true });
+      }
+      for (const [i, cell] of [...header.cells].entries()) {
+        const trigger = cell.createEl("button", { cls: "council-column-trigger", attr: {
+          type: "button",
+          "aria-haspopup": "dialog",
+          "aria-expanded": "false"
+        } });
+        trigger.onclick = (e) => {
+          e.stopPropagation();
+          open(i);
+        };
+        triggers.push(trigger);
+      }
+      popup.ontoggle = () => {
+        for (const [i, trigger] of triggers.entries())
+          trigger.setAttribute("aria-expanded", String(i === active && popup.matches(":popover-open")));
+      };
+      reset.onclick = () => {
+        filters.clear();
+        sort = null;
+        update(true);
+        popup.hidePopover();
+      };
+      update();
+      return () => {
+        for (const body of table.tBodies) {
+          const rows = originalRows.get(body);
+          if (rows) for (const row of rows) {
+            row.classList.remove("council-table-filtered");
+            if (sort) body.append(row);
+          }
+          originalRows.delete(body);
+        }
+        for (const trigger of triggers) {
+          trigger.parentElement?.removeAttribute("aria-sort");
+          trigger.remove();
+        }
+        popup.remove();
+        status.remove();
+      };
+    }
+    function enableTables(root, setIcon2) {
+      const tables = root.matches("table") ? [root] : root.querySelectorAll("table");
+      const cleanups = [...tables].map((t) => enableTable(t, setIcon2)).filter(Boolean);
+      if (cleanups.length) return () => {
+        for (const cleanup of cleanups) cleanup();
+      };
+    }
+    module2.exports = { enableTables, originalRows };
+  }
+});
+
+// council-standards/plugin.cjs
+var {
+  Plugin,
+  Modal,
+  Notice,
+  MarkdownView,
+  FileView,
+  Component,
+  MarkdownRenderer,
+  getFrontMatterInfo,
+  parseYaml,
+  stringifyYaml,
+  TFolder,
+  MarkdownRenderChild,
+  setIcon
+} = require("obsidian");
+var { spawn } = require("child_process");
+var fs = require("fs");
+var os = require("os");
+var net = require("net");
+var crypto = require("crypto");
+var path = require("path");
+var historyTools = require_protocol_history();
+var annotationTools = require_protocol_annotations();
+var tableTools = require_reading_tables();
+var BASE = "Standards/规范总览.base";
+var REVIEW_FOLDER = "Standards/维护资料/审阅/";
+var CONTRACT_PAGE = "Standards/三级 · 项目证据契约/查看项目证据契约.md";
+var PROTOCOL_VIEW = "council-protocol-review";
+var PROTOCOL_COMMENTS = "Protocols/维护资料/评论";
+var PROTOCOL_HISTORY = "Protocols/维护资料/历史版本";
+var LEVELS = { required: "强制", default: "默认偏好", advisory: "建议" };
+var CATEGORIES = ["通用科研规范", "通用科研规范/数值一致性", "展示与写作规范", "展示与写作规范/表格格式", "通用工作规范"];
+function pendingReview(status) {
+  const review = status.review;
+  if (status.problem || status.state === "已合并" || !review?.modified) return null;
+  return review.enabled || status.current?.state === "active" ? review : null;
+}
+function runLocal(app, request) {
+  const vault = fs.realpathSync(app.vault.adapter.getBasePath());
+  if (process.platform !== "win32") {
+    let address = path.join(vault, ".obsidian", ".council-standards.sock");
+    if (Buffer.byteLength(address) >= 100) {
+      const digest = crypto.createHash("sha256").update(vault).digest("hex").slice(0, 16);
+      address = path.join("/tmp", "council-" + process.getuid() + "-" + digest, "editor.sock");
+    }
+    return new Promise((resolve, reject) => {
+      const socket = net.createConnection(address);
+      let buffer = "";
+      socket.setEncoding("utf8");
+      socket.setTimeout(12e3, () => socket.destroy(new Error("本地 Accrelith 编辑服务响应超时")));
+      socket.on("error", (error) => reject(new Error("本地 Accrelith 编辑服务 · " + error.message)));
+      socket.on("connect", () => socket.write(JSON.stringify({ vault, request }) + "\n"));
+      socket.on("data", (chunk) => {
+        buffer += chunk;
+      });
+      socket.on("end", () => {
+        try {
+          const reply = JSON.parse(buffer);
+          if (reply.error) throw new Error(reply.error);
+          resolve(reply.result);
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
+  }
+  const pluginSkill = path.join(os.homedir(), ".codex", "skills", "accrelith");
+  const root = process.env.ACCRELITH_DIRECTORY || process.env.OPPEN_COUNCIL_DIRECTORY || path.resolve(fs.realpathSync(pluginSkill), "../..");
+  const python = path.join(root, "council", ".venv", ...process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"]);
+  const helper = path.join(root, "skills", "accrelith", "scripts", "accrelith.py");
+  return new Promise((resolve, reject) => {
+    const worker = spawn(
+      python,
+      [helper, "standards", "vault-action", "--in-vault", app.vault.adapter.getBasePath()],
+      { stdio: ["pipe", "pipe", "pipe"], windowsHide: true }
+    );
+    let stdout = "", stderr = "";
+    worker.on("error", reject);
+    worker.stdin.on("error", reject);
+    worker.stdout.setEncoding("utf8").on("data", (chunk) => {
+      stdout += chunk;
+    });
+    worker.stderr.setEncoding("utf8").on("data", (chunk) => {
+      stderr += chunk;
+    });
+    worker.on("close", (code) => {
+      if (code !== 0) return reject(new Error(stderr.trim() || "Accrelith 操作失败"));
+      try {
+        resolve(JSON.parse(stdout));
+      } catch (error) {
+        reject(error);
+      }
+    });
+    worker.stdin.end(JSON.stringify(request));
+  });
+}
+function button(parent, label, action, handler, cls) {
+  const el = parent.createEl("button", { text: label, cls, attr: { "data-council-action": action, type: "button" } });
+  el.onclick = async () => {
+    el.disabled = true;
+    try {
+      await handler();
+    } catch (error) {
+      new Notice(error.message, 9e3);
+    } finally {
+      el.disabled = false;
+    }
+  };
+  return el;
 }
 function field(parent, label, name, value = "", options = {}) {
-    const wrap = parent.createEl("label", {cls:"council-field"});
-    wrap.createEl("span", {text:label});
-    const input = wrap.createEl(options.choices ? "select" : options.multiline ? "textarea" : "input",
-        {attr: {"data-council-field": name}});
-    if (options.choices) {
-        for (const [id, text] of Object.entries(options.choices)) input.createEl("option", {text, attr:{value:id}});
-    }
-    if (options.placeholder) input.placeholder = options.placeholder;
-    if (options.multiline) input.rows = options.multiline;
-    input.value = value || "";
-    return input;
+  const wrap = parent.createEl("label", { cls: "council-field" });
+  wrap.createEl("span", { text: label });
+  const input = wrap.createEl(
+    options.choices ? "select" : options.multiline ? "textarea" : "input",
+    { attr: { "data-council-field": name } }
+  );
+  if (options.choices) {
+    for (const [id, text] of Object.entries(options.choices)) input.createEl("option", { text, attr: { value: id } });
+  }
+  if (options.placeholder) input.placeholder = options.placeholder;
+  if (options.multiline) input.rows = options.multiline;
+  input.value = value || "";
+  return input;
 }
-class StandardForm {
-    constructor(plugin, contentEl, status, navigate, onDirty) {
-        this.plugin = plugin;
-        this.contentEl = contentEl;
-        this.status = status;
-        this.navigate = navigate;
-        this.onDirty = onDirty;
+var StandardForm = class {
+  constructor(plugin, contentEl, status, navigate, onDirty) {
+    this.plugin = plugin;
+    this.contentEl = contentEl;
+    this.status = status;
+    this.navigate = navigate;
+    this.onDirty = onDirty;
+  }
+  render(page) {
+    const status = this.status;
+    this.contentEl.empty();
+    this.contentEl.setAttr("data-council-id", status.id);
+    this.contentEl.createEl("h2", { text: status.title });
+    const version = status.effective_version ? "当前生效 v" + status.effective_version : status.version ? "最近确认 v" + status.version : "";
+    this.contentEl.createEl("p", { cls: "council-status", text: [status.level_name, status.state, version].filter(Boolean).join(" · ") });
+    if (status.problem) this.contentEl.createEl("p", { text: status.problem });
+    if (page === "auto") page = pendingReview(status) ? "review" : "edit";
+    if (page === "edit" && !status.problem && status.state !== "已合并") this.editor();
+    else if (page === "retire" && status.current?.state === "active") this.retirement();
+    else this.review();
+  }
+  async act(request, message, next) {
+    try {
+      await runLocal(this.plugin.app, { id: this.status.id, ...request });
+    } catch (error) {
+      const checking = request.action === "confirm";
+      if (checking) new Notice(error.message, 9e3);
+      let alert = this.contentEl.querySelector(".council-form-error");
+      if (!alert) alert = this.contentEl.createDiv({ cls: "council-form-error", attr: { role: "alert" } });
+      alert.empty();
+      alert.createSpan({ text: error.message });
+      button(
+        alert,
+        checking ? "重新审阅" : "重新载入工作稿",
+        "reload",
+        () => this.navigate(checking ? "review" : "edit")
+      );
+      return;
     }
-    render(page) {
-        const status = this.status;
-        this.contentEl.empty();
-        this.contentEl.setAttr("data-council-id", status.id);
-        this.contentEl.createEl("h2", {text:status.title});
-        const version = status.effective_version ? "当前生效 v" + status.effective_version :
-            status.version ? "最近确认 v" + status.version : "";
-        this.contentEl.createEl("p", {cls:"council-status", text:[status.level_name, status.state, version].filter(Boolean).join(" · ")});
-        if (status.problem) this.contentEl.createEl("p", {text:status.problem});
-        if (page === "edit" && !status.problem && status.state !== "已合并") this.editor();
-        else if (page === "retire" && status.current?.state === "active") this.retirement();
-        else this.review();
+    new Notice(message);
+    await this.navigate(next);
+  }
+  confirmation(review, saveOpenNote) {
+    const scope = review.draft.when || {};
+    const level = scope.project ? 3 : scope.methods?.length ? 2 : 1;
+    if (Math.min(this.status.level, level) < 3) {
+      this.contentEl.createEl("h4", { text: "全局规范变更" });
+      this.contentEl.createEl("p", { text: "本次适用层级 L" + level + " · " + review.scope.join("；") });
+      if (review.proposal_review) {
+        this.contentEl.createEl("p", { text: "现行规范的缺口 · " + review.proposal_review.gap });
+        this.contentEl.createEl("p", { text: "对其他项目的影响 · " + review.proposal_review.impact });
+      }
     }
-    async act(request, message, next) {
-        try {
-            await runLocal(this.plugin.app, {id:this.status.id, ...request});
-        } catch (error) {
-            let alert = this.contentEl.querySelector(".council-form-error");
-            if (!alert) alert = this.contentEl.createDiv({cls:"council-form-error", attr:{role:"alert"}});
-            alert.empty();
-            alert.createSpan({text:error.message});
-            button(alert, "重新载入工作稿", "reload", () => this.navigate("edit"));
-            return;
-        }
-        new Notice(message);
-        await this.navigate(next);
-    }
-    editor() {
-        const {body,review,current,category,token} = this.status;
-        const root=this.contentEl.createDiv({cls:"council-fields"});
-        const toggleRow=root.createDiv({cls:"council-toggle-row"});
-        const toggle=toggleRow.createEl("label",{cls:"council-toggle"});
-        const active=toggle.createEl("input",{attr:{type:"checkbox","data-council-field":"enabled"}});
-        const effective = current?.state === "active";
-        active.checked = review?.enabled ?? effective;
-        toggle.createSpan({text:"启用"});
-        const enableHint = toggleRow.createSpan({cls:"council-toggle-hint", attr:{"aria-live":"polite"}});
-        const requirement=field(root,"文字描述","requirement",body.requirement,{multiline:5});
-        const strength=field(root,"强度","strength",body.strength,{choices:LEVELS});
-        const subject=field(root,"领域","category",review?.category || category,{placeholder:"通用科研规范/数值一致性"});
-        const options=root.createEl("datalist",{attr:{id:"council-subjects-"+crypto.randomUUID()}});
-        for (const text of new Set([category,...CATEGORIES])) options.createEl("option",{attr:{value:text}});
-        subject.setAttr("list",options.id);
-        const actions=this.contentEl.createDiv({cls:"council-actions"});
-        button(actions,"保存工作稿","save-draft",()=>this.act({
-            action:"save-human",token,controls:{enabled:active.checked,requirement:requirement.value,
-                strength:strength.value,category:subject.value.trim()}
-        },"已保存工作稿","review"),"mod-cta");
-        const saved = review?.modified && button(actions,"审阅已保存的修改","review-saved",()=>this.navigate("review"));
-        const initial = {enabled:active.checked, requirement:requirement.value, strength:strength.value, category:subject.value};
-        const changed = () => {
-            const dirty = active.checked !== initial.enabled || requirement.value !== initial.requirement ||
-                strength.value !== initial.strength || subject.value !== initial.category;
-            this.onDirty?.(dirty);
-            if (saved) saved.disabled = dirty;
-            enableHint.textContent = active.checked === effective ? "" :
-                (active.checked ? "保存并确认后启用" : "保存并确认后停用");
-        };
-        changed();
-        root.addEventListener("input", changed);
-    }
-    review() {
-        const status=this.status, review=status.review;
-        if (review?.modified && status.state!=="已合并") {
-            this.contentEl.createEl("h3",{text:"审阅 v"+review.next_version});
-            const scope=review.draft.when || {};
-            const level=scope.project ? 3 : scope.methods?.length ? 2 : 1;
-            if (Math.min(status.level,level)<3) {
-                this.contentEl.createEl("h4",{text:"全局规范变更"});
-                this.contentEl.createEl("p",{text:"本次适用层级 L"+level+" · "+review.scope.join("；")});
-                if (review.proposal_review) {
-                    this.contentEl.createEl("p",{text:"现行规范的缺口 · "+review.proposal_review.gap});
-                    this.contentEl.createEl("p",{text:"对其他项目的影响 · "+review.proposal_review.impact});
-                }
-            }
-            const current=status.current;
-            const original=current?.body || {};
-            const diffs=[
-                ["启用",current?.state==="active" ? "启用":"停用",review.enabled ? "启用":"停用"],
-                ["文字描述",original.requirement,review.draft.requirement],
-                ["强度",LEVELS[original.strength],LEVELS[review.draft.strength]],
-                ["领域",review.confirmed_category,review.category]
-            ];
-            let count=0;
-            for (const [label,old,next] of diffs) {
-                if (old===next) continue;
-                count++;
-                this.contentEl.createEl("h4",{text:label});
-                if (old!=null) this.contentEl.createEl("p",{text:"上次确认\n"+old,cls:"council-value"});
-                this.contentEl.createEl("p",{text:"本次工作稿\n"+next,cls:"council-value"});
-            }
-            if (!count) this.contentEl.createEl("p",{text:"Codex 更新了这条规范的执行设置。"});
-            if (status.execution.mode==="required_check") this.contentEl.createEl("p",{text:"交付时须运行此规范已登记的核查工具。"});
-            button(this.contentEl,review.enabled?"确认此版本生效":"确认停用","confirm",
-                ()=>this.act({action:"confirm",token:review.token},review.enabled?"已确认新版本":"规范已停用"),"mod-cta");
-        } else if (status.body.requirement) this.contentEl.createEl("p",{text:status.body.requirement});
-        const actions=this.contentEl.createDiv({cls:"council-actions"});
-        if (status.state==="工作稿缺失") button(actions,"恢复工作稿","restore",()=>this.act({action:"restore",token:status.token},"已恢复上次确认的工作稿","review"));
-        if (!status.problem && status.state!=="已合并") button(actions,"编辑规范","edit",()=>this.navigate("edit"));
-        if (status.current?.state==="active" && (!status.problem || status.state==="工作稿缺失"))
-            button(actions,"停用规范","review-retire",()=>this.navigate("retire"));
-    }
-    retirement() {
-        this.contentEl.createEl("p",{text:"确认后，Codex 在新任务中停止匹配这条规范。历次确认仍可在总览的「已停用」中查看。"});
-        button(this.contentEl,"确认停用","retire",()=>this.act({action:"retire",token:this.status.token},"规范已停用"),"mod-warning");
-    }
-}
-
-class StandardModal extends Modal {
-    constructor(plugin, status, page) { super(plugin.app); this.plugin = plugin; this.status = status; this.page = page; }
-    onOpen() {
-        this.modalEl.addClass("council-standard-modal");
-        new StandardForm(this.plugin, this.contentEl, this.status, async page => {
-            this.close();
-            if (page) await this.plugin.show(this.status.id, page);
-        }).render(this.page);
-    }
-    onClose() { this.contentEl.empty(); }
-}
-
-class ContractModal extends Modal {
-    constructor(plugin, projects) { super(plugin.app); this.projects=projects; }
-    onOpen() {
-        this.contentEl.createEl("h2",{text:"项目证据契约"});
-        const choose=field(this.contentEl,"项目","contract-project","",{choices:{"":"选择项目",...Object.fromEntries(this.projects.map(p=>[p.id,p.name]))}});
-        const rows=this.contentEl.createDiv(), detail=this.contentEl.createDiv();
-        choose.onchange=async()=>{
-            rows.empty(); detail.empty(); const project=choose.value;
-            if (!project) return;
-            try {
-                const refs=await runLocal(this.app,{action:"contracts",project_id:project});
-                if (project!==choose.value) return;
-                if (!refs.length) rows.createEl("p",{text:"此项目尚未关联已确认的项目契约或产物规格。"});
-                for (const ref of refs) button(rows,ref.role+" · "+ref.owner+" · "+ref.question_id+" v"+ref.version,"read-contract",async()=>{
-                    const record=await runLocal(this.app,{action:"contract",project_id:project,binding:ref});
-                    if (project!==choose.value) return;
-                    detail.empty();detail.createEl("h3",{text:record.title});
-                    detail.createEl("p",{text:record.text,cls:"council-value"});
-                    detail.createEl("small",{text:"已确认 v"+record.number+" · "+(record.sha256 || record.text_sha256)});
-                });
-            } catch(error) { new Notice(error.message,9000); }
-        };
-    }
-    onClose(){this.contentEl.empty();}
-}
-
+    const actions = this.contentEl.createDiv({ cls: "council-confirm-actions" });
+    const label = review.enabled ? "确认生效" : "确认停用";
+    button(actions, label, "confirm", async () => {
+      if (saveOpenNote) await saveOpenNote();
+      await this.act(
+        { action: "confirm", token: review.token },
+        review.enabled ? "规范已生效" : "规范已停用"
+      );
+    }, review.enabled ? "mod-cta" : "mod-warning");
+    actions.createSpan({ text: "确认后为 v" + review.next_version });
+  }
+  editor() {
+    const { body, review, current, category, token } = this.status;
+    const root = this.contentEl.createDiv({ cls: "council-fields" });
+    const toggleRow = root.createDiv({ cls: "council-toggle-row" });
+    const toggle = toggleRow.createEl("label", { cls: "council-toggle" });
+    const active = toggle.createEl("input", { attr: { type: "checkbox", "data-council-field": "enabled" } });
+    const effective = current?.state === "active";
+    active.checked = review?.enabled ?? effective;
+    toggle.createSpan({ text: "启用" });
+    const enableHint = toggleRow.createSpan({ cls: "council-toggle-hint", attr: { "aria-live": "polite" } });
+    const requirement = field(root, "文字描述", "requirement", body.requirement, { multiline: 5 });
+    const strength = field(root, "强度", "strength", body.strength, { choices: LEVELS });
+    const subject = field(root, "领域", "category", review?.category || category, { placeholder: "通用科研规范/数值一致性" });
+    const options = root.createEl("datalist", { attr: { id: "council-subjects-" + crypto.randomUUID() } });
+    for (const text of /* @__PURE__ */ new Set([category, ...CATEGORIES])) options.createEl("option", { attr: { value: text } });
+    subject.setAttr("list", options.id);
+    const actions = this.contentEl.createDiv({ cls: "council-actions" });
+    button(actions, "保存工作稿", "save-draft", () => this.act({
+      action: "save-human",
+      token,
+      controls: {
+        enabled: active.checked,
+        requirement: requirement.value,
+        strength: strength.value,
+        category: subject.value.trim()
+      }
+    }, "已保存工作稿", "review"), "mod-cta");
+    const saved = review?.modified && button(actions, "审阅已保存的修改", "review-saved", () => this.navigate("review"));
+    const initial = { enabled: active.checked, requirement: requirement.value, strength: strength.value, category: subject.value };
+    const changed = () => {
+      const dirty = active.checked !== initial.enabled || requirement.value !== initial.requirement || strength.value !== initial.strength || subject.value !== initial.category;
+      this.onDirty?.(dirty);
+      if (saved) saved.disabled = dirty;
+      enableHint.textContent = active.checked === effective ? "" : active.checked ? "保存并确认后启用" : "保存并确认后停用";
+    };
+    changed();
+    root.addEventListener("input", changed);
+  }
+  review() {
+    const status = this.status, review = pendingReview(status);
+    if (review) {
+      this.confirmation(review);
+      this.contentEl.createEl("p", { text: status.scope.join(" · "), cls: "council-status" });
+      const current = status.current;
+      const original = current?.body || {};
+      const diffs = [
+        ["文字描述", original.requirement, review.draft.requirement],
+        ["启用", current ? current.state === "active" ? "启用" : "停用" : null, review.enabled ? "启用" : "停用"],
+        ["强度", LEVELS[original.strength], LEVELS[review.draft.strength]],
+        ["领域", review.confirmed_category, review.category]
+      ];
+      let count = 0;
+      for (const [label, old, next] of diffs) {
+        if (old === next) continue;
+        count++;
+        this.contentEl.createEl("h4", { text: label });
+        if (old != null) this.contentEl.createEl("p", { text: "上次确认\n" + old, cls: "council-value" });
+        this.contentEl.createEl("p", { text: current ? "本次工作稿\n" + next : next, cls: "council-value" });
+      }
+      if (!count) this.contentEl.createEl("p", { text: "Codex 更新了这条规范的执行设置。" });
+      if (status.execution.mode === "required_check") this.contentEl.createEl("p", { text: "交付时须运行此规范已登记的核查工具。" });
+    } else if (status.body.requirement) this.contentEl.createEl("p", { text: status.body.requirement });
+    const actions = this.contentEl.createDiv({ cls: "council-actions" });
+    if (status.state === "工作稿缺失") button(actions, "恢复工作稿", "restore", () => this.act({ action: "restore", token: status.token }, "已恢复上次确认的工作稿", "review"));
+    if (!status.problem && status.state !== "已合并") button(actions, "编辑规范", "edit", () => this.navigate("edit"));
+    if (status.current?.state === "active" && (!status.problem || status.state === "工作稿缺失"))
+      button(actions, "停用规范", "review-retire", () => this.navigate("retire"));
+  }
+  retirement() {
+    this.contentEl.createEl("p", { text: "确认后，Codex 在新任务中停止匹配这条规范。历次确认仍可在总览的「已停用」中查看。" });
+    button(this.contentEl, "确认停用", "retire", () => this.act({ action: "retire", token: this.status.token }, "规范已停用"), "mod-warning");
+  }
+};
+var StandardModal = class extends Modal {
+  constructor(plugin, status, page) {
+    super(plugin.app);
+    this.plugin = plugin;
+    this.status = status;
+    this.page = page;
+  }
+  onOpen() {
+    this.modalEl.addClass("council-standard-modal");
+    new StandardForm(this.plugin, this.contentEl, this.status, async (page) => {
+      this.close();
+      if (page) await this.plugin.show(this.status.id, page);
+    }).render(this.page);
+  }
+  onClose() {
+    this.contentEl.empty();
+  }
+};
+var ContractModal = class extends Modal {
+  constructor(plugin, projects) {
+    super(plugin.app);
+    this.projects = projects;
+  }
+  onOpen() {
+    this.contentEl.createEl("h2", { text: "项目证据契约" });
+    const choose = field(this.contentEl, "项目", "contract-project", "", { choices: { "": "选择项目", ...Object.fromEntries(this.projects.map((p) => [p.id, p.name])) } });
+    const rows = this.contentEl.createDiv(), detail = this.contentEl.createDiv();
+    choose.onchange = async () => {
+      rows.empty();
+      detail.empty();
+      const project = choose.value;
+      if (!project) return;
+      try {
+        const refs = await runLocal(this.app, { action: "contracts", project_id: project });
+        if (project !== choose.value) return;
+        if (!refs.length) rows.createEl("p", { text: "此项目尚未关联已确认的项目契约或产物规格。" });
+        for (const ref of refs) button(rows, ref.role + " · " + ref.owner + " · " + ref.question_id + " v" + ref.version, "read-contract", async () => {
+          const record = await runLocal(this.app, { action: "contract", project_id: project, binding: ref });
+          if (project !== choose.value) return;
+          detail.empty();
+          detail.createEl("h3", { text: record.title });
+          detail.createEl("p", { text: record.text, cls: "council-value" });
+          detail.createEl("small", { text: "已确认 v" + record.number + " · " + (record.sha256 || record.text_sha256) });
+        });
+      } catch (error) {
+        new Notice(error.message, 9e3);
+      }
+    };
+  }
+  onClose() {
+    this.contentEl.empty();
+  }
+};
 function isProtocol(filePath) {
-    return typeof filePath === "string" && filePath.startsWith("Protocols/") &&
-        (!filePath.startsWith("Protocols/维护资料/") || filePath.startsWith("Protocols/维护资料/历史版本/")) &&
-        filePath.endsWith(".md");
+  return typeof filePath === "string" && filePath.startsWith("Protocols/") && (!filePath.startsWith("Protocols/维护资料/") || filePath.startsWith("Protocols/维护资料/历史版本/")) && filePath.endsWith(".md");
 }
-
 function readReviewNote(source) {
-    const info = getFrontMatterInfo(source);
-    return {properties: info.exists ? parseYaml(info.frontmatter) || {} : {}, body: source.slice(info.contentStart)};
+  const info = getFrontMatterInfo(source);
+  return { properties: info.exists ? parseYaml(info.frontmatter) || {} : {}, body: source.slice(info.contentStart) };
 }
-
-async function saveProtocolComment(vault, reviewed, section, quote, comment) {
-    const folder = PROTOCOL_COMMENTS + "/" + reviewed.id;
-    let partial = "";
-    for (const segment of folder.split("/")) {
-        partial = partial ? partial + "/" + segment : segment;
-        if (!(vault.getAbstractFileByPath(partial) instanceof TFolder)) {
-            try { await vault.createFolder(partial); }
-            catch (error) { if (!(vault.getAbstractFileByPath(partial) instanceof TFolder)) throw error; }
+function checkCommentFile(vault, protocolId, note) {
+  const expected = PROTOCOL_COMMENTS + "/" + protocolId + "/" + note.id + ".md";
+  if (note.file.path !== expected || vault.getAbstractFileByPath(expected) !== note.file)
+    throw Error("这条评论已移动或删除，请重新选择。");
+}
+async function saveProtocolComment(vault, reviewed, anchor, comment, parent) {
+  const folder = PROTOCOL_COMMENTS + "/" + reviewed.id;
+  if (parent) checkCommentFile(vault, reviewed.id, parent);
+  let partial = "";
+  for (const segment of folder.split("/")) {
+    partial = partial ? partial + "/" + segment : segment;
+    if (!(vault.getAbstractFileByPath(partial) instanceof TFolder)) {
+      try {
+        await vault.createFolder(partial);
+      } catch (error) {
+        if (!(vault.getAbstractFileByPath(partial) instanceof TFolder)) throw error;
+      }
+    }
+  }
+  const created = (/* @__PURE__ */ new Date()).toISOString();
+  const metadata = {
+    council_protocol: reviewed.id,
+    protocol_edition: reviewed.edition,
+    content_sha256: reviewed.hash,
+    created,
+    section: anchor.section,
+    quote: anchor.quote,
+    author: "researcher"
+  };
+  if (Number.isSafeInteger(anchor.quote_start)) metadata.quote_start = anchor.quote_start;
+  if (anchor.quote_ranges) metadata.quote_ranges = anchor.quote_ranges;
+  if (parent) metadata.reply_to = parent.id;
+  await vault.create(
+    folder + "/" + created.replace(/[:.]/g, "-") + "-" + crypto.randomUUID() + ".md",
+    "---\n" + stringifyYaml(metadata).trimEnd() + "\n---\n\n" + comment + "\n"
+  );
+}
+var ProtocolCommentModal = class extends Modal {
+  constructor(view, reviewed, headings, anchor, parent = null) {
+    super(view.app);
+    this.reviewed = reviewed;
+    this.headings = headings;
+    this.anchor = anchor;
+    this.parent = parent;
+  }
+  onOpen() {
+    this.titleEl.setText(this.parent ? "回复评论" : "添加评论");
+    this.contentEl.createEl("p", { cls: "council-status", text: this.reviewed.edition });
+    const { quote, section } = this.anchor;
+    let scope;
+    if (this.parent) {
+      this.contentEl.createEl("blockquote", { cls: "council-value", text: this.parent.body.trim() });
+    } else {
+      const choices = Object.fromEntries(["整篇方案", ...this.headings].map((item) => [item, item]));
+      scope = field(this.contentEl, "评论位置", "section", section, { choices });
+      if (quote) {
+        scope.disabled = true;
+        this.contentEl.createEl("blockquote", { cls: "council-value", text: quote });
+      }
+    }
+    const input = field(this.contentEl, this.parent ? "你的回复" : "你的评论", "comment", "", { multiline: 4 });
+    const actions = this.contentEl.createDiv({ cls: "council-actions" });
+    const save = button(actions, this.parent ? "保存回复" : "保存评论", "save-comment", async () => {
+      const message = input.value.trim();
+      if (!message) return;
+      const anchor = { ...this.anchor, section: scope?.value ?? section };
+      await saveProtocolComment(this.app.vault, this.reviewed, anchor, message, this.parent);
+      this.close();
+      new Notice(this.parent ? "回复已保存" : "评论已保存至所读版本");
+    }, "mod-cta");
+    save.disabled = true;
+    input.addEventListener("input", () => {
+      save.disabled = !input.value.trim();
+    });
+    button(actions, "取消", "cancel-comment", () => this.close());
+    input.focus();
+  }
+  onClose() {
+    this.contentEl.empty();
+  }
+};
+var DeleteCommentModal = class extends Modal {
+  constructor(app, protocolId, note) {
+    super(app);
+    this.protocolId = protocolId;
+    this.note = note;
+  }
+  onOpen() {
+    this.titleEl.setText("删除这条评论？");
+    this.contentEl.createEl("blockquote", { cls: "council-value", text: this.note.body.trim() });
+    this.contentEl.createEl("p", { text: "这条评论将移入当前库的回收站。已有回复会保留。" });
+    const actions = this.contentEl.createDiv({ cls: "council-actions" });
+    const cancel = button(actions, "取消", "cancel-delete-comment", () => this.close());
+    button(actions, "确认删除", "confirm-delete-comment", async () => {
+      const vault = this.app.vault;
+      checkCommentFile(vault, this.protocolId, this.note);
+      await vault.trash(this.note.file, false);
+      this.close();
+      new Notice("评论已移入当前库的回收站");
+    }, "mod-warning");
+    cancel.focus();
+  }
+  onClose() {
+    this.contentEl.empty();
+  }
+};
+var SectionHistoryModal = class extends Modal {
+  constructor(view, timeline, section) {
+    super(view.app);
+    this.historyTools = view.historyTools;
+    this.tableTools = view.tableTools;
+    this.timeline = timeline;
+    this.section = section;
+    this.renderer = new Component();
+  }
+  onOpen() {
+    this.modalEl.addClass("council-section-modal");
+    this.renderer.load();
+    if (this.section) this.showSection(this.section);
+    else this.showDeleted();
+  }
+  onClose() {
+    this.renderer.unload();
+    this.contentEl.empty();
+  }
+  async renderPassage(parent, text, section, version, comparison = false) {
+    const body = parent.createDiv({ cls: "markdown-rendered council-history-text" });
+    try {
+      const fragment = this.historyTools.previewMarkdown(text, section.body, comparison);
+      const markdown = this.historyTools.withFootnotes(fragment, version.footnotes);
+      await MarkdownRenderer.render(this.app, markdown, body, version.path, this.renderer);
+      if (!body.textContent.trim()) body.createDiv({ cls: "council-value", text: text || "此版只有章节标题。" });
+      this.linkFootnotes(body, version.footnotes);
+      for (const marker of body.querySelectorAll("thead .council-column-context")) {
+        marker.closest("thead").classList.add("council-history-context");
+        marker.remove();
+      }
+      for (const input of body.querySelectorAll("input,textarea,select")) input.disabled = true;
+      for (const editable of body.querySelectorAll("[contenteditable]")) editable.contentEditable = "false";
+      const cleanup = this.tableTools.enableTables(body, setIcon);
+      if (cleanup) this.renderer.register(cleanup);
+      return body;
+    } catch (error) {
+      body.setText(error.message);
+      return null;
+    }
+  }
+  async renderChange(parent, block, event) {
+    const hunk = parent.createDiv({ cls: "council-section-change" });
+    const renderSide = (side, label, section, version) => {
+      if (!block[side]) return null;
+      const part = hunk.createDiv({ cls: "council-change-" + side });
+      part.createEl("small", { text: label });
+      return this.renderPassage(part, block[side], section, version, true);
+    };
+    const [before, after] = await Promise.all([
+      renderSide("before", "原文", event.before, event.previous),
+      renderSide("after", "修订后", event.after, event.version)
+    ]);
+    if (hunk.isConnected && (!block.before || before) && (!block.after || after))
+      this.historyTools.markRevisions(before, after, event.previous.footnotes, event.version.footnotes);
+  }
+  linkFootnotes(body, footnotes) {
+    const list = body.querySelector(":scope > .footnotes");
+    if (!list) return;
+    const items = new Map([...list.querySelectorAll(":scope > ol > li[id]")].map((li) => [li.id, li]));
+    const references = [];
+    for (const link of body.querySelectorAll("sup.footnote-ref a[data-footref]")) {
+      const id = link.dataset.footref;
+      const note = items.get(link.getAttribute("href")?.slice(1));
+      if (!note) continue;
+      const number = footnotes.get(id)?.number || Number(note.getAttribute("value")) || references.length + 1;
+      const button2 = body.ownerDocument.createElement("button");
+      button2.className = "council-history-footnote";
+      button2.type = "button";
+      button2.textContent = "[" + number + "]";
+      button2.dataset.councilAction = "history-footnote";
+      button2.dataset.footref = id;
+      button2.setAttribute("aria-label", "查看第 " + number + " 条出处");
+      button2.setAttribute("aria-expanded", "false");
+      button2.setAttribute("aria-controls", note.id);
+      note.value = number;
+      link.replaceWith(button2);
+      references.push({ button: button2, note });
+    }
+    if (!references.length) return;
+    list.addClass("council-history-citations");
+    list.hidden = true;
+    for (const { button: button2, note } of references) {
+      button2.onclick = () => {
+        const show = button2.getAttribute("aria-expanded") !== "true";
+        for (const ref of references) ref.button.setAttribute("aria-expanded", "false");
+        button2.setAttribute("aria-expanded", String(show));
+        for (const item of items.values()) item.hidden = item !== note;
+        list.hidden = !show;
+      };
+    }
+    for (const back of list.querySelectorAll(".footnote-backref")) back.remove();
+  }
+  showDeleted() {
+    this.titleEl.setText("已删除章节");
+    this.contentEl.empty();
+    if (!this.timeline.deleted.length)
+      this.contentEl.createEl("p", { text: "截至所读版本，没有已删除章节。" });
+    for (const history of this.timeline.deleted) {
+      const event = history.events.at(-1);
+      const row = this.contentEl.createDiv({ cls: "council-deleted-section" });
+      button(row, history.last.path, "open-deleted-section", () => this.showSection(history, true));
+      row.createEl("small", { text: event.kind === "删除" ? event.version.edition + " 删除" : "见于 " + event.previous.edition });
+    }
+  }
+  showSection(history, fromDeleted = false) {
+    this.contentEl.empty();
+    this.titleEl.setText(history.last.title + " · 章节历史");
+    if (fromDeleted) button(this.contentEl, "返回已删除章节", "back-to-deleted", () => this.showDeleted());
+    if (this.timeline.unordered) this.contentEl.createEl("p", {
+      cls: "council-status",
+      text: "部分早期稿件没有版次顺序。「版本对照」直接比较标明的两稿。"
+    });
+    let newest = true;
+    for (const event of [...history.events].reverse()) {
+      const detail = this.contentEl.createEl("details", { cls: "council-history-edition" });
+      const label = event.kind === "版本对照" ? event.previous.edition + " 与 " + event.version.edition : event.previous ? event.previous.edition + " → " + event.version.edition : event.version.edition;
+      detail.createEl("summary", { text: event.kind + " · " + label });
+      let filled = false;
+      const populate = () => {
+        if (filled) return;
+        filled = true;
+        if (event.kind === "改名" || event.kind === "移动") {
+          const path2 = detail.createEl("p");
+          const before = path2.createSpan({ text: event.before.path });
+          path2.append(" → ");
+          const after = path2.createSpan({ text: event.after.path });
+          this.historyTools.markRevisions(before, after);
         }
-    }
-    const created = new Date().toISOString();
-    const metadata = {council_protocol: reviewed.id, protocol_edition: reviewed.edition,
-        content_sha256: reviewed.hash, created, section, quote};
-    await vault.create(folder + "/" + created.replace(/[:.]/g, "-") + "-" + crypto.randomUUID() + ".md",
-        "---\n" + stringifyYaml(metadata).trimEnd() + "\n---\n\n" + comment + "\n");
-}
-
-class ProtocolCommentModal extends Modal {
-    constructor(view, reviewed, headings, anchor) {
-        super(view.app);
-        this.reviewed = reviewed;
-        this.headings = headings;
-        this.anchor = anchor;
-    }
-    onOpen() {
-        this.titleEl.setText("添加评论");
-        this.contentEl.createEl("p", {cls:"council-status", text:this.reviewed.edition});
-        const {quote, section} = this.anchor;
-        const choices = Object.fromEntries(["整篇方案", ...this.headings].map(item => [item, item]));
-        const scope = field(this.contentEl, "评论位置", "section", section, {choices});
-        if (quote) {
-            scope.disabled = true;
-            this.contentEl.createEl("blockquote", {cls:"council-value", text:quote});
+        if (event.before && event.after) {
+          const blocks = this.historyTools.changes(event.before.body, event.after.body);
+          for (const block of blocks) void this.renderChange(detail, block, event);
+          if (!blocks.length && event.kind === "修改")
+            detail.createEl("p", { text: "此处调整了排版。可展开本版章节阅读。" });
         }
-        const input = field(this.contentEl, "你的评论", "comment", "", {multiline:4});
-        const actions = this.contentEl.createDiv({cls:"council-actions"});
-        const save = button(actions, "保存评论", "save-comment", async () => {
-            const message = input.value.trim();
-            if (!message) return;
-            await saveProtocolComment(this.app.vault, this.reviewed, scope.value, quote, message);
-            this.close();
-            new Notice("评论已保存至所读版本");
-        }, "mod-cta");
-        save.disabled = true;
-        input.addEventListener("input", () => { save.disabled = !input.value.trim(); });
-        button(actions, "取消", "cancel-comment", () => this.close());
-        input.focus();
-    }
-    onClose() { this.contentEl.empty(); }
-}
-
-class SectionHistoryModal extends Modal {
-    constructor(view, timeline, section) {
-        super(view.app);
-        this.historyTools = view.historyTools;
-        this.timeline = timeline;
-        this.section = section;
-        this.renderer = new Component();
-    }
-    onOpen() {
-        this.modalEl.addClass("council-section-modal");
-        this.renderer.load();
-        if (this.section) this.showSection(this.section);
-        else this.showDeleted();
-    }
-    onClose() { this.renderer.unload(); this.contentEl.empty(); }
-    async renderPassage(parent, text, section, version, comparison = false) {
-        const body = parent.createDiv({cls:"markdown-rendered council-history-text"});
-        try {
-            const fragment = this.historyTools.previewMarkdown(text, section.body, comparison);
-            const markdown = this.historyTools.withFootnotes(fragment, version.footnotes);
-            await MarkdownRenderer.render(this.app, markdown, body, version.path, this.renderer);
-            if (!body.textContent.trim()) body.createDiv({cls:"council-value", text:text || "此版只有章节标题。"});
-            this.linkFootnotes(body, version.footnotes);
-            for (const marker of body.querySelectorAll("thead .council-column-context")) {
-                marker.closest("thead").classList.add("council-history-context");
-                marker.remove();
-            }
-            for (const input of body.querySelectorAll("input,textarea,select")) input.disabled = true;
-            for (const editable of body.querySelectorAll("[contenteditable]")) editable.contentEditable = "false";
-            return body;
-        } catch (error) { body.setText(error.message); return null; }
-    }
-    async renderChange(parent, block, event) {
-        const hunk = parent.createDiv({cls:"council-section-change"});
-        const renderSide = (side, label, section, version) => {
-            if (!block[side]) return null;
-            const part = hunk.createDiv({cls:"council-change-" + side});
-            part.createEl("small", {text:label});
-            return this.renderPassage(part, block[side], section, version, true);
+        const section = event.after || event.before;
+        const version = event.after ? event.version : event.previous;
+        const whole = detail.createEl("details");
+        whole.createEl("summary", { text: event.after ? "阅读此版章节" : "阅读删除前的章节" });
+        let rendered = false;
+        whole.ontoggle = async () => {
+          if (!whole.open || rendered) return;
+          rendered = true;
+          const body = await this.renderPassage(whole, section.body, section, version);
+          if (event.kind === "删除") this.historyTools.markRevisions(body, null, version.footnotes);
+          if (event.previous && (event.kind === "新增" || event.kind === "恢复"))
+            this.historyTools.markRevisions(null, body, void 0, version.footnotes);
         };
-        const [before, after] = await Promise.all([
-            renderSide("before", "原文", event.before, event.previous),
-            renderSide("after", "修订后", event.after, event.version)
-        ]);
-        if (hunk.isConnected && (!block.before || before) && (!block.after || after))
-            this.historyTools.markRevisions(before, after, event.previous.footnotes, event.version.footnotes);
+        if (!event.before || !event.after) whole.open = true;
+      };
+      detail.ontoggle = () => {
+        if (detail.open) populate();
+      };
+      if (newest) {
+        detail.open = true;
+        populate();
+        newest = false;
+      }
     }
-    linkFootnotes(body, footnotes) {
-        const list = body.querySelector(":scope > .footnotes");
-        if (!list) return;
-        const items = new Map([...list.querySelectorAll(":scope > ol > li[id]")].map(li => [li.id, li]));
-        const references = [];
-        for (const link of body.querySelectorAll("sup.footnote-ref a[data-footref]")) {
-            const id = link.dataset.footref;
-            const note = items.get(link.getAttribute("href")?.slice(1));
-            if (!note) continue;
-            const number = footnotes.get(id)?.number || Number(note.getAttribute("value")) || references.length + 1;
-            const button = body.ownerDocument.createElement("button");
-            button.className = "council-history-footnote";
-            button.type = "button";
-            button.textContent = "[" + number + "]";
-            button.dataset.councilAction = "history-footnote";
-            button.dataset.footref = id;
-            button.setAttribute("aria-label", "查看第 " + number + " 条出处");
-            button.setAttribute("aria-expanded", "false");
-            button.setAttribute("aria-controls", note.id);
-            note.value = number;
-            link.replaceWith(button);
-            references.push({button, note});
+  }
+};
+var ProtocolReviewView = class extends FileView {
+  constructor(leaf, historyTools2, annotationTools2, tableTools2) {
+    super(leaf);
+    this.historyTools = historyTools2;
+    this.annotationTools = annotationTools2;
+    this.tableTools = tableTools2;
+  }
+  getViewType() {
+    return PROTOCOL_VIEW;
+  }
+  getDisplayText() {
+    return this.file?.basename || "科研方案";
+  }
+  getIcon() {
+    return "book-open";
+  }
+  async onOpen() {
+    this.contentEl.addClass("council-protocol");
+    const changed = (file) => this.refreshFile(file.path);
+    for (const event of ["create", "modify", "delete"])
+      this.registerEvent(this.app.vault.on(event, changed));
+    this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
+      this.refreshFile(oldPath);
+      this.refreshFile(file.path);
+    }));
+    this.registerEvent(this.app.metadataCache.on("changed", (file) => {
+      if (file.path === this.file?.path || this.reviewed && file.path.startsWith(PROTOCOL_HISTORY + "/" + this.reviewed.id + "/")) this.historyTask = null;
+    }));
+  }
+  refreshFile(filePath) {
+    if (this.reviewed && filePath.startsWith(PROTOCOL_HISTORY + "/" + this.reviewed.id + "/"))
+      this.historyTask = null;
+    if (filePath === this.file?.path) void this.display(this.file);
+    else if (this.reviewed && filePath.startsWith(PROTOCOL_COMMENTS + "/" + this.reviewed.id + "/"))
+      void this.loadComments();
+  }
+  async onLoadFile(file) {
+    await this.display(file);
+  }
+  async onUnloadFile() {
+    this.annotations?.dispose();
+    this.annotations = null;
+    this.renderTicket = null;
+    this.reviewed = null;
+    this.historyTask = null;
+    if (this.renderer) {
+      this.removeChild(this.renderer);
+      this.renderer = null;
+    }
+    this.contentEl.empty();
+  }
+  async display(file) {
+    const ticket = this.renderTicket = /* @__PURE__ */ Symbol();
+    try {
+      const source = await this.app.vault.read(file);
+      if (this.renderTicket !== ticket) return;
+      const { properties, body } = readReviewNote(source);
+      const id = properties.council_protocol, edition = properties.protocol_edition;
+      if (typeof id !== "string" || !/^[a-z0-9][a-z0-9_-]{0,95}$/.test(id) || typeof edition !== "string" || !edition.trim())
+        throw Error("此方案缺少可用于关联评论的方案编号或审阅版本。");
+      if (this.renderer) this.removeChild(this.renderer);
+      this.renderer = this.addChild(new Component());
+      const reviewed = this.reviewed = { id, edition, hash: crypto.createHash("sha256").update(source).digest("hex") };
+      this.historyTask = null;
+      this.annotations?.dispose();
+      this.annotations = null;
+      this.contentEl.empty();
+      const controls = this.contentEl.createDiv({ cls: "council-protocol-controls" });
+      controls.createSpan({ cls: "council-status", text: edition + " · 只读" });
+      const article = this.contentEl.createEl("article", { cls: "council-protocol-article markdown-rendered" });
+      const headingNodes = () => Array.from(article.querySelectorAll("h1,h2,h3,h4,h5,h6"));
+      const add = button(controls, "添加评论", "add-comment", () => {
+        const headings2 = headingNodes();
+        const passage = this.annotationTools.selectedPassage(article, this.tableTools.originalRows);
+        const anchor = { quote: "", section: "整篇方案", ...passage };
+        new ProtocolCommentModal(this, reviewed, headings2.map((h) => h.textContent), anchor).open();
+      }, "mod-cta");
+      add.onmousedown = (event) => event.preventDefault();
+      this.commentList = this.contentEl.createEl("section", { cls: "council-protocol-comments" });
+      this.commentButton = button(controls, "查看评论", "read-comments", () => this.commentList.scrollIntoView());
+      this.deletedButton = button(controls, "已删除章节", "deleted-sections", async () => {
+        const history = await this.sectionHistory();
+        if (this.reviewed === reviewed) new SectionHistoryModal(this, history).open();
+      });
+      await MarkdownRenderer.render(this.app, body, article, file.path, this.renderer);
+      if (this.renderTicket !== ticket) return;
+      for (const input of article.querySelectorAll("input, textarea, select")) input.disabled = true;
+      for (const editable of article.querySelectorAll("[contenteditable]")) editable.contentEditable = "false";
+      const headings = headingNodes().filter((h) => h.tagName === "H2" || h.tagName === "H3");
+      if (headings.length) {
+        const select = controls.createEl("select", { attr: { "aria-label": "跳转章节" } });
+        select.createEl("option", { text: "跳转章节", attr: { value: "" } });
+        headings.forEach((h, index) => select.createEl("option", { text: h.textContent, attr: { value: String(index) } }));
+        select.onchange = () => {
+          headings[select.value]?.scrollIntoView();
+          select.value = "";
+        };
+      }
+      const occurrences = /* @__PURE__ */ new Map();
+      const outline = headingNodes().filter((h) => !h.closest(".internal-embed"));
+      for (const [index, h] of outline.entries()) {
+        if (index === 0 && h.tagName === "H1") continue;
+        const level = Number(h.tagName.slice(1)), name = this.historyTools.headingName(h.dataset.heading || h.textContent);
+        const key = JSON.stringify([level, name]), occurrence = occurrences.get(key) || 0;
+        occurrences.set(key, occurrence + 1);
+        const row = h.ownerDocument.createElement("div");
+        row.className = "council-section-heading";
+        h.before(row);
+        row.append(h);
+        button(row, "章节历史", "section-history", async () => {
+          const history = await this.sectionHistory();
+          if (this.reviewed !== reviewed) return;
+          const section = [...history.active.keys()].filter((s) => s.level === level && s.name === name)[occurrence];
+          if (!section) throw Error("Obsidian 正在更新本章的目录，请稍后重试。");
+          new SectionHistoryModal(this, history, history.active.get(section)).open();
+        });
+      }
+      const cleanup = this.tableTools.enableTables(article, setIcon);
+      if (cleanup) this.renderer.register(cleanup);
+      this.annotations = new this.annotationTools.ProtocolAnnotations(article, this.tableTools.originalRows);
+      await this.loadComments();
+    } catch (error) {
+      if (this.renderTicket !== ticket) return;
+      this.reviewed = null;
+      this.contentEl.empty();
+      this.contentEl.createEl("p", { text: error.message, attr: { role: "alert" } });
+    }
+  }
+  async sectionHistory() {
+    if (this.historyTask) return this.historyTask;
+    const reviewed = this.reviewed;
+    const task = this.historyTask = this.readSectionHistory(reviewed, this.file);
+    try {
+      const timeline = await task;
+      if (this.historyTask === task) this.deletedButton.setText("已删除章节（" + timeline.deleted.length + "）");
+      return timeline;
+    } catch (error) {
+      if (this.historyTask === task) this.historyTask = null;
+      throw error;
+    }
+  }
+  async readSectionHistory(reviewed, file) {
+    const { vault, metadataCache } = this.app;
+    const directory = PROTOCOL_HISTORY + "/" + reviewed.id;
+    const folder = vault.getAbstractFileByPath(directory);
+    const oldFiles = (folder?.children || []).filter((f) => f.extension === "md" && /^[a-f0-9]{64}$/.test(f.basename));
+    const path2 = directory + "/版本关系.json";
+    const parents = await vault.adapter.exists(path2) ? JSON.parse(await vault.adapter.read(path2)) : {};
+    if (parents === null || Array.isArray(parents) || typeof parents !== "object" || Object.entries(parents).some(([k, v]) => !/^[0-9a-f]{64}$/.test(k) || v !== null && !/^[0-9a-f]{64}$/.test(v)))
+      throw Error("版本关系文件尚未完整同步。");
+    const records = await Promise.all([.../* @__PURE__ */ new Set([file, ...oldFiles])].map(async (note) => {
+      const raw = await vault.read(note);
+      const hash = crypto.createHash("sha256").update(raw).digest("hex");
+      if (note === file && reviewed.hash !== hash || note.path.startsWith(directory + "/") && note.basename !== hash)
+        throw Error("版本原文正在同步或已经改变，请重新打开审阅稿。");
+      const { properties } = readReviewNote(raw);
+      if (properties.council_protocol !== reviewed.id || typeof properties.protocol_edition !== "string")
+        throw Error("历史原稿的方案编号或版次不一致。");
+      let cache = metadataCache.getFileCache(note);
+      const indexed = () => cache?.frontmatter?.council_protocol === reviewed.id && cache.frontmatter.protocol_edition === properties.protocol_edition;
+      for (let attempt = 0; !indexed() && attempt < 40; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        cache = metadataCache.getFileCache(note);
+      }
+      if (!indexed()) throw Error("Obsidian 正在索引历史原稿，请稍后重试。");
+      return {
+        hash,
+        path: note.path,
+        edition: properties.protocol_edition,
+        footnotes: this.historyTools.footnoteIndex(raw, cache.footnotes || [], cache.footnoteRefs || []),
+        sections: this.historyTools.outline(raw, cache.headings || [])
+      };
+    }));
+    const byHash = new Map(records.map((record) => [record.hash, record]));
+    return this.historyTools.timeline(this.historyTools.orderEditions(records[0], byHash, parents, file.path.startsWith(directory + "/")));
+  }
+  renderComment(container, reviewed, note, nested, showAnchor) {
+    const { properties, body } = note;
+    const entry = container.createDiv({
+      cls: nested ? "council-protocol-reply" : "council-protocol-comment",
+      attr: { "data-comment-id": note.id }
+    });
+    if (!nested && showAnchor) {
+      entry.createEl("strong", { text: properties.protocol_edition + " · " + properties.section });
+      if (properties.reply_to) entry.createEl("small", { cls: "council-status", text: "原评论暂不可用" });
+      if (properties.quote) entry.createEl("blockquote", { cls: "council-value", text: properties.quote });
+    }
+    const author = properties.author === "codex" ? "Codex" : "研究者";
+    const created = new Date(properties.created);
+    entry.createEl("small", { cls: "council-comment-author", text: Number.isFinite(created.getTime()) ? author + " · " + created.toLocaleString() : author });
+    entry.createEl("p", { cls: "council-value", text: body.trim() });
+    const actions = entry.createDiv({ cls: "council-actions" });
+    button(actions, "回复", "reply-comment", () => {
+      const edition = { id: reviewed.id, edition: properties.protocol_edition, hash: properties.content_sha256 };
+      new ProtocolCommentModal(this, edition, [], properties, note).open();
+    });
+    button(actions, "删除", "delete-comment", () => new DeleteCommentModal(this.app, reviewed.id, note).open());
+    return entry;
+  }
+  async loadComments() {
+    const reviewed = this.reviewed;
+    if (!reviewed || !this.annotations) return;
+    const ticket = this.commentTicket = /* @__PURE__ */ Symbol();
+    const folder = this.app.vault.getAbstractFileByPath(PROTOCOL_COMMENTS + "/" + reviewed.id);
+    const files = (folder?.children || []).filter((file) => file.extension === "md");
+    try {
+      const all = await Promise.all(files.map(async (file) => ({
+        file,
+        id: file.basename,
+        ...readReviewNote(await this.app.vault.read(file))
+      })));
+      if (reviewed !== this.reviewed || this.commentTicket !== ticket) return;
+      const notes = all.filter(({ properties: p }) => p.council_protocol === reviewed.id && p.protocol_edition === reviewed.edition && p.content_sha256 === reviewed.hash);
+      this.commentList.empty();
+      this.commentList.createEl("h2", { text: "审阅评论" });
+      this.commentButton.setText("查看评论（" + notes.length + "）");
+      if (!notes.length) this.commentList.createEl("p", { cls: "council-status", text: "选中原句后可添加评论，也可以对整篇方案或一个章节留言。" });
+      notes.sort((a, b) => new Date(a.properties.created) - new Date(b.properties.created) || a.id.localeCompare(b.id));
+      const children = new Map(notes.map((note) => [note.id, []]));
+      const roots = [];
+      for (const note of notes) (children.get(note.properties.reply_to) || roots).push(note);
+      const render = (container, threads) => {
+        const pending = threads.map((note) => ({ note, parent: container })).reverse();
+        let count = 0;
+        while (pending.length) {
+          const { note, parent } = pending.pop();
+          const entry = this.renderComment(
+            parent,
+            reviewed,
+            note,
+            parent !== container,
+            container === this.commentList
+          );
+          count++;
+          const replies = children.get(note.id);
+          for (let i = replies.length - 1; i >= 0; i--) pending.push({ note: replies[i], parent: entry });
         }
-        if (!references.length) return;
-        list.addClass("council-history-citations");
-        list.hidden = true;
-        for (const {button, note} of references) {
-            button.onclick = () => {
-                const show = button.getAttribute("aria-expanded") !== "true";
-                for (const ref of references) ref.button.setAttribute("aria-expanded", "false");
-                button.setAttribute("aria-expanded", String(show));
-                for (const item of items.values()) item.hidden = item !== note;
-                list.hidden = !show;
-            };
-        }
-        for (const back of list.querySelectorAll(".footnote-backref")) back.remove();
+        return count;
+      };
+      if (render(this.commentList, roots) !== notes.length)
+        this.commentList.createEl("p", { attr: { role: "alert" }, text: "部分评论存在循环回复关系，无法显示。" });
+      this.annotations.update(roots, render);
+    } catch (error) {
+      if (reviewed === this.reviewed && this.commentTicket === ticket) {
+        this.commentList.empty();
+        this.commentList.createEl("p", { attr: { role: "alert" }, text: "无法读取审阅评论 · " + error.message });
+      }
     }
-    showDeleted() {
-        this.titleEl.setText("已删除章节");
-        this.contentEl.empty();
-        if (!this.timeline.deleted.length)
-            this.contentEl.createEl("p", {text:"截至所读版本，没有已删除章节。"});
-        for (const history of this.timeline.deleted) {
-            const event = history.events.at(-1);
-            const row = this.contentEl.createDiv({cls:"council-deleted-section"});
-            button(row, history.last.path, "open-deleted-section", () => this.showSection(history, true));
-            row.createEl("small", {text:event.kind === "删除" ? event.version.edition + " 删除" : "见于 " + event.previous.edition});
-        }
-    }
-    showSection(history, fromDeleted = false) {
-        this.contentEl.empty();
-        this.titleEl.setText(history.last.title + " · 章节历史");
-        if (fromDeleted) button(this.contentEl, "返回已删除章节", "back-to-deleted", () => this.showDeleted());
-        if (this.timeline.unordered) this.contentEl.createEl("p", {cls:"council-status",
-            text:"部分早期稿件没有版次顺序。「版本对照」直接比较标明的两稿。"});
-        let newest = true;
-        for (const event of [...history.events].reverse()) {
-            const detail = this.contentEl.createEl("details", {cls:"council-history-edition"});
-            const label = event.kind === "版本对照" ? event.previous.edition + " 与 " + event.version.edition :
-                event.previous ? event.previous.edition + " → " + event.version.edition : event.version.edition;
-            detail.createEl("summary", {text:event.kind + " · " + label});
-            let filled = false;
-            const populate = () => {
-                if (filled) return;
-                filled = true;
-                if (event.kind === "改名" || event.kind === "移动") {
-                    const path = detail.createEl("p");
-                    const before = path.createSpan({text:event.before.path});
-                    path.append(" → ");
-                    const after = path.createSpan({text:event.after.path});
-                    this.historyTools.markRevisions(before, after);
-                }
-                if (event.before && event.after) {
-                    const blocks = this.historyTools.changes(event.before.body, event.after.body);
-                    for (const block of blocks) void this.renderChange(detail, block, event);
-                    if (!blocks.length && event.kind === "修改")
-                        detail.createEl("p", {text:"此处调整了排版。可展开本版章节阅读。"});
-                }
-                const section = event.after || event.before;
-                const version = event.after ? event.version : event.previous;
-                const whole = detail.createEl("details");
-                whole.createEl("summary", {text:event.after ? "阅读此版章节" : "阅读删除前的章节"});
-                let rendered = false;
-                whole.ontoggle = async () => {
-                    if (!whole.open || rendered) return;
-                    rendered = true;
-                    const body = await this.renderPassage(whole, section.body, section, version);
-                    if (event.kind === "删除") this.historyTools.markRevisions(body, null, version.footnotes);
-                    if (event.previous && (event.kind === "新增" || event.kind === "恢复"))
-                        this.historyTools.markRevisions(null, body, undefined, version.footnotes);
-                };
-                if (!event.before || !event.after) whole.open = true;
-            };
-            detail.ontoggle = () => { if (detail.open) populate(); };
-            if (newest) { detail.open = true; populate(); newest = false; }
-        }
-    }
-}
-
-class ProtocolReviewView extends FileView {
-    constructor(leaf, historyTools) { super(leaf); this.historyTools = historyTools; }
-    getViewType() { return PROTOCOL_VIEW; }
-    getDisplayText() { return this.file?.basename || "科研方案"; }
-    getIcon() { return "book-open"; }
-    async onOpen() {
-        this.contentEl.addClass("council-protocol");
-        const changed = file => this.refreshFile(file.path);
-        for (const event of ["create", "modify", "delete"])
-            this.registerEvent(this.app.vault.on(event, changed));
-        this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
-            this.refreshFile(oldPath);
-            this.refreshFile(file.path);
-        }));
-        this.registerEvent(this.app.metadataCache.on("changed", file => {
-            if (file.path === this.file?.path || (this.reviewed &&
-                file.path.startsWith(PROTOCOL_HISTORY + "/" + this.reviewed.id + "/"))) this.historyTask = null;
-        }));
-    }
-    refreshFile(filePath) {
-        if (this.reviewed && filePath.startsWith(PROTOCOL_HISTORY + "/" + this.reviewed.id + "/"))
-            this.historyTask = null;
-        if (filePath === this.file?.path) void this.display(this.file);
-        else if (this.reviewed && filePath.startsWith(PROTOCOL_COMMENTS + "/" + this.reviewed.id + "/"))
-            void this.loadComments();
-    }
-    async onLoadFile(file) { await this.display(file); }
-    async onUnloadFile() {
-        this.renderTicket = null;
-        this.reviewed = null;
-        this.historyTask = null;
-        if (this.renderer) { this.removeChild(this.renderer); this.renderer = null; }
-        this.contentEl.empty();
-    }
-    async display(file) {
-        const ticket = this.renderTicket = Symbol();
-        try {
-            const source = await this.app.vault.read(file);
-            if (this.renderTicket !== ticket) return;
-            const {properties, body} = readReviewNote(source);
-            const id = properties.council_protocol, edition = properties.protocol_edition;
-            if (typeof id !== "string" || !/^[a-z0-9][a-z0-9_-]{0,95}$/.test(id) ||
-                typeof edition !== "string" || !edition.trim())
-                throw Error("此方案缺少可用于关联评论的方案编号或审阅版本。");
-            if (this.renderer) this.removeChild(this.renderer);
-            this.renderer = this.addChild(new Component());
-            const reviewed = this.reviewed = {id, edition, hash:crypto.createHash("sha256").update(source).digest("hex")};
-            this.historyTask = null;
-            this.contentEl.empty();
-            const controls = this.contentEl.createDiv({cls:"council-protocol-controls"});
-            controls.createSpan({cls:"council-status", text:edition + " · 只读"});
-            const article = this.contentEl.createEl("article", {cls:"council-protocol-article markdown-rendered"});
-            const headingNodes = () => Array.from(article.querySelectorAll("h1,h2,h3,h4,h5,h6"));
-            const add = button(controls, "添加评论", "add-comment", () => {
-                const headings = headingNodes();
-                const selection = article.ownerDocument.getSelection();
-                const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
-                const quote = range && article.contains(range.commonAncestorContainer) ? selection.toString().trim() : "";
-                const nearest = quote && headings.filter(h => h.contains(range.startContainer) ||
-                    (h.compareDocumentPosition(range.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING)).pop();
-                const anchor = {quote, section:nearest?.textContent || "整篇方案"};
-                new ProtocolCommentModal(this, reviewed, headings.map(h => h.textContent), anchor).open();
-            }, "mod-cta");
-            add.onmousedown = event => event.preventDefault();
-            this.commentList = this.contentEl.createEl("section", {cls:"council-protocol-comments"});
-            this.commentButton = button(controls, "查看评论", "read-comments", () => this.commentList.scrollIntoView());
-            this.deletedButton = button(controls, "已删除章节", "deleted-sections", async () => {
-                const history = await this.sectionHistory();
-                if (this.reviewed === reviewed) new SectionHistoryModal(this, history).open();
-            });
-            await MarkdownRenderer.render(this.app, body, article, file.path, this.renderer);
-            if (this.renderTicket !== ticket) return;
-            for (const input of article.querySelectorAll("input, textarea, select")) input.disabled = true;
-            for (const editable of article.querySelectorAll("[contenteditable]")) editable.contentEditable = "false";
-            const headings = headingNodes().filter(h => h.tagName === "H2" || h.tagName === "H3");
-            if (headings.length) {
-                const select = controls.createEl("select", {attr:{"aria-label":"跳转章节"}});
-                select.createEl("option", {text:"跳转章节", attr:{value:""}});
-                headings.forEach((h, index) => select.createEl("option", {text:h.textContent, attr:{value:String(index)}}));
-                select.onchange = () => { headings[select.value]?.scrollIntoView(); select.value = ""; };
-            }
-            const occurrences = new Map();
-            const outline = headingNodes().filter(h => !h.closest(".internal-embed"));
-            for (const [index, h] of outline.entries()) {
-                if (index === 0 && h.tagName === "H1") continue;
-                const level = Number(h.tagName.slice(1)), name = this.historyTools.headingName(h.dataset.heading || h.textContent);
-                const key = JSON.stringify([level, name]), occurrence = occurrences.get(key) || 0;
-                occurrences.set(key, occurrence + 1);
-                const row = h.ownerDocument.createElement("div");
-                row.className = "council-section-heading";
-                h.before(row); row.append(h);
-                button(row, "章节历史", "section-history", async () => {
-                    const history = await this.sectionHistory();
-                    if (this.reviewed !== reviewed) return;
-                    const section = [...history.active.keys()].filter(s => s.level === level && s.name === name)[occurrence];
-                    if (!section) throw Error("Obsidian 正在更新本章的目录，请稍后重试。");
-                    new SectionHistoryModal(this, history, history.active.get(section)).open();
-                });
-            }
-            await this.loadComments();
-        } catch (error) {
-            if (this.renderTicket !== ticket) return;
-            this.reviewed = null;
-            this.contentEl.empty();
-            this.contentEl.createEl("p", {text:error.message, attr:{role:"alert"}});
-        }
-    }
-    async sectionHistory() {
-        if (this.historyTask) return this.historyTask;
-        const reviewed = this.reviewed;
-        const task = this.historyTask = this.readSectionHistory(reviewed, this.file);
-        try {
-            const timeline = await task;
-            if (this.historyTask === task) this.deletedButton.setText("已删除章节（" + timeline.deleted.length + "）");
-            return timeline;
-        } catch (error) {
-            if (this.historyTask === task) this.historyTask = null;
-            throw error;
-        }
-    }
-    async readSectionHistory(reviewed, file) {
-        const {vault, metadataCache} = this.app;
-        const directory = PROTOCOL_HISTORY + "/" + reviewed.id;
-        const folder = vault.getAbstractFileByPath(directory);
-        const oldFiles = (folder?.children || []).filter(f => f.extension === "md" && /^[a-f0-9]{64}$/.test(f.basename));
-        const path = directory + "/版本关系.json";
-        const parents = await vault.adapter.exists(path) ? JSON.parse(await vault.adapter.read(path)) : {};
-        if (parents === null || Array.isArray(parents) || typeof parents !== "object" ||
-            Object.entries(parents).some(([k,v]) => !/^[0-9a-f]{64}$/.test(k) || (v !== null && !/^[0-9a-f]{64}$/.test(v))))
-            throw Error("版本关系文件尚未完整同步。");
-        const records = await Promise.all([...new Set([file, ...oldFiles])].map(async note => {
-            const raw = await vault.read(note);
-            const hash = crypto.createHash("sha256").update(raw).digest("hex");
-            if ((note === file && reviewed.hash !== hash) || (note.path.startsWith(directory + "/") && note.basename !== hash))
-                throw Error("版本原文正在同步或已经改变，请重新打开审阅稿。");
-            const {properties} = readReviewNote(raw);
-            if (properties.council_protocol !== reviewed.id || typeof properties.protocol_edition !== "string")
-                throw Error("历史原稿的方案编号或版次不一致。");
-            let cache = metadataCache.getFileCache(note);
-            const indexed = () => cache?.frontmatter?.council_protocol === reviewed.id &&
-                cache.frontmatter.protocol_edition === properties.protocol_edition;
-            for (let attempt = 0; !indexed() && attempt < 40; attempt++) {
-                await new Promise(resolve => setTimeout(resolve, 50));
-                cache = metadataCache.getFileCache(note);
-            }
-            if (!indexed()) throw Error("Obsidian 正在索引历史原稿，请稍后重试。");
-            return {hash, path:note.path, edition:properties.protocol_edition,
-                footnotes:this.historyTools.footnoteIndex(raw, cache.footnotes || [], cache.footnoteRefs || []),
-                sections:this.historyTools.outline(raw, cache.headings || [])};
-        }));
-        const byHash = new Map(records.map(record => [record.hash, record]));
-        return this.historyTools.timeline(this.historyTools.orderEditions(records[0], byHash, parents, file.path.startsWith(directory + "/")));
-    }
-    async loadComments() {
-        const reviewed = this.reviewed;
-        const ticket = this.commentTicket = Symbol();
-        const folder = this.app.vault.getAbstractFileByPath(PROTOCOL_COMMENTS + "/" + reviewed.id);
-        const files = (folder?.children || []).filter(file => file.extension === "md").sort((a,b) => a.name.localeCompare(b.name));
-        try {
-            const notes = await Promise.all(files.map(async file => readReviewNote(await this.app.vault.read(file))));
-            if (reviewed !== this.reviewed || this.commentTicket !== ticket) return;
-            this.commentList.empty();
-            this.commentList.createEl("h2", {text:"审阅评论"});
-            this.commentButton.setText("查看评论（" + notes.length + "）");
-            if (!notes.length) this.commentList.createEl("p", {cls:"council-status", text:"选中原句后可添加评论，也可以对整篇方案或一个章节留言。"});
-            for (const {properties, body} of notes) {
-                const entry = this.commentList.createDiv({cls:"council-protocol-comment"});
-                const historical = properties.content_sha256 !== reviewed.hash ? "历史稿 · " : "";
-                entry.createEl("strong", {text:historical + properties.protocol_edition + " · " + properties.section});
-                if (properties.quote) entry.createEl("blockquote", {cls:"council-value", text:properties.quote});
-                entry.createEl("p", {cls:"council-value", text:body.trim()});
-                if (historical && /^[a-f0-9]{64}$/.test(properties.content_sha256)) {
-                    const oldPath = "Protocols/维护资料/历史版本/" + reviewed.id + "/" + properties.content_sha256 + ".md";
-                    if (this.app.vault.getAbstractFileByPath(oldPath))
-                        button(entry, "阅读当时的方案", "read-earlier-protocol",
-                            () => this.app.workspace.openLinkText(oldPath, this.file.path, true));
-                }
-            }
-        } catch (error) {
-            if (reviewed === this.reviewed && this.commentTicket === ticket) {
-                this.commentList.empty();
-                this.commentList.createEl("p", {attr:{role:"alert"}, text:"无法读取审阅评论 · " + error.message});
-            }
-        }
-    }
-}
-
+  }
+};
 module.exports = class CouncilStandards extends Plugin {
-    idOf(file) {
-        if (!file || !file.path.startsWith("Standards/") || file.extension !== "md") return null;
-        if (file.path.startsWith("Standards/维护资料/") && !file.path.startsWith(REVIEW_FOLDER) &&
-            !file.path.startsWith("Standards/维护资料/已停用工作稿/")) return null;
-        const props=this.app.metadataCache.getFileCache(file)?.frontmatter;
-        return props?.["规范编号"] || props?.council_id || file.basename.match(/（([A-Za-z0-9_.-]+)）$/u)?.[1] ||
-            (props && Object.hasOwn(props,"启用") ? file.path : null);
+  idOf(file) {
+    if (!file || !file.path.startsWith("Standards/") || file.extension !== "md") return null;
+    if (file.path.startsWith("Standards/维护资料/") && !file.path.startsWith(REVIEW_FOLDER) && !file.path.startsWith("Standards/维护资料/已停用工作稿/")) return null;
+    const props = this.app.metadataCache.getFileCache(file)?.frontmatter;
+    return props?.["规范编号"] || props?.council_id || file.basename.match(/（([A-Za-z0-9_.-]+)）$/u)?.[1] || (props && Object.hasOwn(props, "启用") ? file.path : null);
+  }
+  async standardId(id) {
+    if (id.startsWith("Standards/")) {
+      const file = this.app.vault.getAbstractFileByPath(id);
+      const raw = await this.app.vault.cachedRead(file);
+      id = raw.match(/%% council-standard ([A-Za-z0-9_.-]+) [0-9a-f]{64} %%\s*$/u)?.[1];
+      if (!id) throw new Error("找不到这条规范的标识");
     }
-    async show(id, page="review") {
-        const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-        if (view?.file && !view.file.path.startsWith(REVIEW_FOLDER) && this.idOf(view.file) === id) await view.save();
-        if (id.startsWith("Standards/")) {
-            const file=this.app.vault.getAbstractFileByPath(id);
-            const raw=await this.app.vault.cachedRead(file);
-            id=raw.match(/%% council-standard ([A-Za-z0-9_.-]+) [0-9a-f]{64} %%\s*$/u)?.[1];
-            if (!id) throw new Error("找不到这条规范的标识");
+    return id;
+  }
+  async show(id, page = "review") {
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    if (view?.file && !view.file.path.startsWith(REVIEW_FOLDER) && this.idOf(view.file) === id) await view.save();
+    const status = await runLocal(this.app, { action: "status", id: await this.standardId(id) });
+    new StandardModal(this, status, page).open();
+  }
+  async contracts() {
+    new ContractModal(this, await runLocal(this.app, { action: "projects" })).open();
+  }
+  async overview() {
+    await this.app.workspace.openLinkText(BASE, "", false);
+  }
+  async displayStandard(pane, page = "auto", refresh = false) {
+    if (refresh && (pane.dirty || pane.loading)) return;
+    const request = ++pane.request;
+    pane.loading = true;
+    const stillOpen = () => this.panes.get(pane.view) === pane && pane.view.file?.path === pane.path && request === pane.request;
+    try {
+      const status = await runLocal(this.app, { action: "status", id: await this.standardId(pane.id) });
+      if (!stillOpen() || refresh && (pane.dirty || pane.token === status.token)) return;
+      pane.page = page;
+      pane.token = status.token;
+      pane.reviewPath = status.review_path;
+      pane.dirty = false;
+      if (pane.workingActions) {
+        pane.workingActions.empty();
+        const review = pendingReview(status);
+        if (review) {
+          const form2 = new StandardForm(this, pane.workingActions, status, () => this.displayStandard(pane));
+          form2.confirmation(review, () => pane.view.save());
         }
-        const status = await runLocal(this.app, {action:"status", id});
-        new StandardModal(this, status, page).open();
-    }
-    async contracts() {
-        new ContractModal(this,await runLocal(this.app,{action:"projects"})).open();
-    }
-    async overview() { await this.app.workspace.openLinkText(BASE, "", false); }
-    async displayReview(pane, page = "edit", refresh = false) {
-        if (refresh && (!pane.token || pane.dirty || pane.loading)) return;
-        const request = ++pane.request;
-        pane.loading = true;
-        const stillOpen = () => this.panes.get(pane.view) === pane && pane.view.file?.path === pane.path &&
-            request === pane.request;
-        try {
-            const status = await runLocal(this.app, {action:"status", id:pane.id});
-            if (!stillOpen() || (refresh && (pane.dirty || pane.token === status.token))) return;
-            pane.page = page;
-            pane.token = status.token;
-            pane.dirty = false;
-            pane.view.contentEl.addClass("council-review-open");
-            pane.host.empty();
-            const form = pane.host.createDiv({cls:"council-review-form"});
-            new StandardForm(this, form, status, next => this.displayReview(pane, next || "edit"),
-                dirty => { pane.dirty = dirty; }).render(page);
-            const links = form.createDiv({cls:"council-note-links"});
-            for (const [label, action, target] of [["工作稿", "open-draft", status.draft_path],
-                ["确认原文", "open-snapshot", status.snapshot], ["规范总览", "overview", BASE]]) {
-                if (target) button(links, label, action, () => this.app.workspace.openLinkText(target, pane.path, false));
-            }
-        } catch (error) {
-            if (!stillOpen() || refresh) return;
-            pane.view.contentEl.removeClass("council-review-open");
-            pane.host.empty();
-            pane.host.createSpan({text:error.message, attr:{role:"alert"}});
-            button(pane.host, "重新打开表单", "retry", () => this.displayReview(pane, page));
-        } finally {
-            if (stillOpen()) pane.loading = false;
+        return;
+      }
+      pane.view.contentEl.addClass("council-review-open");
+      pane.host.empty();
+      const form = pane.host.createDiv({ cls: "council-review-form" });
+      new StandardForm(
+        this,
+        form,
+        status,
+        (next) => this.displayStandard(pane, next),
+        (dirty) => {
+          pane.dirty = dirty;
         }
+      ).render(page);
+      const links = form.createDiv({ cls: "council-note-links" });
+      for (const [label, action, target] of [
+        ["工作稿", "open-draft", status.draft_path],
+        ["确认原文", "open-snapshot", status.snapshot],
+        ["规范总览", "overview", BASE]
+      ]) {
+        if (target) button(links, label, action, () => this.app.workspace.openLinkText(target, pane.path, false));
+      }
+    } catch (error) {
+      if (!stillOpen() || refresh || pane.workingActions) return;
+      pane.view.contentEl.removeClass("council-review-open");
+      pane.host.empty();
+      pane.host.createSpan({ text: error.message, attr: { role: "alert" } });
+      button(pane.host, "重新打开表单", "retry", () => this.displayStandard(pane, page));
+    } finally {
+      if (stillOpen()) pane.loading = false;
     }
-    removePane(pane) {
-        pane.host.remove();
-        for (const item of pane.toolbar) item.remove();
-        pane.view.contentEl.removeClass("council-review-open", "council-working-open");
-        this.panes.delete(pane.view);
+  }
+  removePane(pane) {
+    pane.host.remove();
+    for (const item of pane.toolbar) item.remove();
+    pane.view.contentEl.removeClass("council-review-open", "council-working-open");
+    this.panes.delete(pane.view);
+  }
+  updatePanes() {
+    const views = new Set(this.app.workspace.getLeavesOfType("markdown").map((leaf) => leaf.view));
+    for (const pane of this.panes.values()) {
+      if (!views.has(pane.view) || pane.view.file?.path !== pane.path || pane.host.parentElement !== pane.view.contentEl)
+        this.removePane(pane);
     }
-    updatePanes() {
-        const views = new Set(this.app.workspace.getLeavesOfType("markdown").map(leaf => leaf.view));
-        for (const pane of this.panes.values()) {
-            if (!views.has(pane.view) || pane.view.file?.path !== pane.path || pane.host.parentElement !== pane.view.contentEl)
-                this.removePane(pane);
+    for (const view of views) {
+      if (!(view instanceof MarkdownView) || this.panes.has(view)) continue;
+      if (isProtocol(view.file?.path)) {
+        if (!this.openingProtocols.has(view)) {
+          this.openingProtocols.add(view);
+          void view.leaf.setViewState({ type: PROTOCOL_VIEW, state: { file: view.file.path } }).catch((error) => new Notice(error.message, 9e3)).finally(() => this.openingProtocols.delete(view));
         }
-        for (const view of views) {
-            if (!(view instanceof MarkdownView) || this.panes.has(view)) continue;
-            if (isProtocol(view.file?.path)) {
-                if (!this.openingProtocols.has(view)) {
-                    this.openingProtocols.add(view);
-                    void view.leaf.setViewState({type:PROTOCOL_VIEW, state:{file:view.file.path}})
-                        .catch(error => new Notice(error.message, 9000))
-                        .finally(() => this.openingProtocols.delete(view));
-                }
-                continue;
-            }
-            const id = this.idOf(view.file);
-            const contract = view.file?.path === CONTRACT_PAGE;
-            if (!id && !contract) continue;
-            const review = view.file.path.startsWith(REVIEW_FOLDER);
-            const host = view.contentEl.createDiv({cls:review ? "council-review-panel" : "council-note-controls"});
-            view.contentEl.prepend(host);
-            const pane = {view, host, id, path:view.file.path, toolbar:[], page:"edit", request:0, token:null, dirty:false, loading:false};
-            this.panes.set(view, pane);
-            if (contract) {
-                pane.toolbar.push(view.addAction("folder-search", "查看项目证据契约", () => this.contracts().catch(e => new Notice(e.message))));
-                button(host, "查看项目证据契约", "projects", () => this.contracts());
-                view.contentEl.addClass("council-working-open");
-                continue;
-            }
-            for (const [page,icon,label] of [["edit","sliders-horizontal","可视化编辑规范"],["review","list-checks","审阅、停用或恢复规范"]]) {
-                pane.toolbar.push(view.addAction(icon, label, () => this.show(id, page).catch(error => new Notice(error.message))));
-            }
-            if (review) {
-                host.setText("正在载入规范…");
-                void this.displayReview(pane);
-            } else {
-                view.contentEl.addClass("council-working-open");
-                button(host, "编辑规范", "open-editor", () => this.show(id, "edit"));
-                button(host, "审阅修改", "open-review", () => this.show(id, "review"));
-            }
-        }
+        continue;
+      }
+      const id = this.idOf(view.file);
+      const contract = view.file?.path === CONTRACT_PAGE;
+      if (!id && !contract) continue;
+      const review = view.file.path.startsWith(REVIEW_FOLDER);
+      const host = view.contentEl.createDiv({ cls: review ? "council-review-panel" : "council-note-controls" });
+      view.contentEl.prepend(host);
+      const pane = { view, host, id, path: view.file.path, toolbar: [], page: "auto", request: 0, token: null, dirty: false, loading: false };
+      this.panes.set(view, pane);
+      if (contract) {
+        pane.toolbar.push(view.addAction("folder-search", "查看项目证据契约", () => this.contracts().catch((e) => new Notice(e.message))));
+        button(host, "查看项目证据契约", "projects", () => this.contracts());
+        view.contentEl.addClass("council-working-open");
+        continue;
+      }
+      for (const [page, icon, label] of [["edit", "sliders-horizontal", "可视化编辑规范"], ["review", "list-checks", "审阅、停用或恢复规范"]]) {
+        pane.toolbar.push(view.addAction(icon, label, () => this.show(id, page).catch((error) => new Notice(error.message))));
+      }
+      if (review) {
+        host.setText("正在载入规范…");
+      } else {
+        view.contentEl.addClass("council-working-open");
+        pane.workingActions = host.createDiv({ cls: "council-working-confirm" });
+        button(host, "编辑规范", "open-editor", () => this.show(id, "edit"));
+        button(host, "审阅修改", "open-review", () => this.show(id, "review"));
+      }
+      void this.displayStandard(pane);
     }
-    onload() {
-        this.panes = new Map();
-        this.openingProtocols = new WeakSet();
-        const pluginFile = path.join(this.app.vault.adapter.getBasePath(), this.manifest.dir, "main.js");
-        const pluginRequire = require("module").createRequire(pluginFile);
-        const historyModule = pluginRequire.resolve("./protocol-history.cjs");
-        delete pluginRequire.cache[historyModule];
-        const historyTools = pluginRequire(historyModule);
-        this.registerView(PROTOCOL_VIEW, leaf => new ProtocolReviewView(leaf, historyTools));
-        this.addRibbonIcon("table-2","Accrelith 规范总览",()=>this.overview());
-        this.addCommand({id:"contracts",name:"查看项目证据契约",callback:()=>this.contracts().catch(e=>new Notice(e.message))});
-        this.addCommand({id:"overview",name:"打开规范总览",callback:()=>this.overview()});
-        for (const [page,name] of [["edit","可视化编辑当前规范"],["review","审阅当前规范、停用或恢复"]])
-            this.addCommand({id:page,name,checkCallback:checking=>{
-                const id = this.idOf(this.app.workspace.getActiveFile());
-                if (!id) return false;
-                if (!checking) this.show(id,page).catch(err=>new Notice(err.message,9000));
-                return true;
-            }});
-        this.registerEvent(this.app.workspace.on("file-menu",(menu,file)=>{
-            const id = this.idOf(file);
-            if (id) for (const [page,name] of [["edit","Accrelith · 可视化编辑"],["review","Accrelith · 审阅或停用"]])
-                menu.addItem(item=>item.setTitle(name).onClick(()=>this.show(id,page).catch(err=>new Notice(err.message))));
-        }));
-        const update = () => this.updatePanes();
-        this.registerEvent(this.app.workspace.on("file-open", update));
-        this.registerEvent(this.app.workspace.on("layout-change", update));
-        this.registerEvent(this.app.metadataCache.on("changed", file => {
-            if (!file.path.startsWith("Standards/")) return;
-            update();
-            for (const pane of this.panes.values()) {
-                if (pane.path === file.path && pane.path.startsWith(REVIEW_FOLDER))
-                    void this.displayReview(pane, pane.page, true);
-            }
-        }));
-        this.app.workspace.onLayoutReady(update);
-    }
-    onunload() {
-        for (const pane of this.panes.values()) this.removePane(pane);
-    }
+  }
+  onload() {
+    this.panes = /* @__PURE__ */ new Map();
+    this.openingProtocols = /* @__PURE__ */ new WeakSet();
+    this.registerView(PROTOCOL_VIEW, (leaf) => new ProtocolReviewView(leaf, historyTools, annotationTools, tableTools));
+    this.registerMarkdownPostProcessor((el, ctx) => {
+      if (el.closest(".council-protocol-article,.council-history-text,.cm-editor")) return;
+      const cleanup = tableTools.enableTables(el, setIcon);
+      if (cleanup) {
+        const child = new MarkdownRenderChild(el);
+        child.register(cleanup);
+        ctx.addChild(child);
+      }
+    });
+    this.addRibbonIcon("table-2", "Accrelith 规范总览", () => this.overview());
+    this.addCommand({ id: "contracts", name: "查看项目证据契约", callback: () => this.contracts().catch((e) => new Notice(e.message)) });
+    this.addCommand({ id: "overview", name: "打开规范总览", callback: () => this.overview() });
+    for (const [page, name] of [["edit", "可视化编辑当前规范"], ["review", "审阅当前规范、停用或恢复"]])
+      this.addCommand({ id: page, name, checkCallback: (checking) => {
+        const id = this.idOf(this.app.workspace.getActiveFile());
+        if (!id) return false;
+        if (!checking) this.show(id, page).catch((err) => new Notice(err.message, 9e3));
+        return true;
+      } });
+    this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
+      const id = this.idOf(file);
+      if (id) for (const [page, name] of [["edit", "Accrelith · 可视化编辑"], ["review", "Accrelith · 审阅或停用"]])
+        menu.addItem((item) => item.setTitle(name).onClick(() => this.show(id, page).catch((err) => new Notice(err.message))));
+    }));
+    const update = () => this.updatePanes();
+    this.registerEvent(this.app.workspace.on("file-open", update));
+    this.registerEvent(this.app.workspace.on("layout-change", update));
+    this.registerEvent(this.app.metadataCache.on("changed", (file) => {
+      if (!file.path.startsWith("Standards/")) return;
+      update();
+      for (const pane of this.panes.values()) {
+        if (pane.id && (pane.path === file.path || pane.reviewPath === file.path))
+          void this.displayStandard(pane, pane.page, true);
+      }
+    }));
+    this.app.workspace.onLayoutReady(update);
+  }
+  onunload() {
+    for (const pane of this.panes.values()) this.removePane(pane);
+  }
 };

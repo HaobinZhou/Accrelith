@@ -8,3 +8,4 @@ Use `skills/accrelith/SKILL.md` to govern this product repository. Keep existing
 - Use `scripts/install.py --with-mcp --no-skills --dev` and `scripts/verify.py` for product acceptance. Component tests can be selected for bounded changes.
 - Installation, software verification, GitHub publication and live service deployment are separate observable states. Update the relevant contract and verification when changing a cross-component boundary.
 - Keep component and skill versions unchanged during local implementation and testing. Bump each affected version once per authorized GitHub submission batch; fixes and retries within that batch do not trigger another bump. This rule governs software release versions, not project definition revisions.
+- Edit the Obsidian plugin in `obsidian/council-standards/plugin.cjs` and its helper modules. In `obsidian/`, run `npm ci` and `npm run build`, then commit the generated `main.js` so a fresh checkout can install the plugin directly.

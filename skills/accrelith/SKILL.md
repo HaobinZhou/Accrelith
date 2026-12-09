@@ -1,7 +1,7 @@
 ---
 name: accrelith
 metadata:
-  version: "1.0.1"
+  version: "1.1.0"
 description: Use Accrelith before any task in an Accrelith-governed workflow to find applicable Standards. Use it to start or manage research and general projects, retain Decision Memory, review research Protocols and select formal Results.
 ---
 
@@ -11,11 +11,13 @@ description: Use Accrelith before any task in an Accrelith-governed workflow to 
 
 Before starting any task, look up and apply the active Standards that fit. Search by topic with `accrelith-project standards search TERM`, or match a governed task with `standards resolve PROJECT --kind KIND` or `--output PATH`. Use kind `standard` for writing and reviewing Standards. See the [Standards commands](references/standards.md).
 
-New projects belong to Accrelith v1. An existing OppenCouncil v5 marker identifies an OppenCouncil project. Read and update its records under that original governor.
+New projects belong to Accrelith v1. An existing OppenCouncil v5 marker identifies an OppenCouncil project. Read and update its records under that original governor. When the researcher chooses Accrelith v1 for a specific v5 study, preview and apply the [one-time research project migration](references/migration.md).
 
 Start with `accrelith-project mode TARGET` or `python ABSOLUTE_SKILL/scripts/accrelith.py mode TARGET`. This read-only command identifies the project's governor and workflow. New research projects use `protocol-results`. For a directory with existing work, preview adoption and its proposed workflow with `adopt TARGET --check --project-type TYPE --input FILE`. Use `index` when you need the detailed records. For existing file registrations or an earlier governor, follow the [project operations](references/project-operations.md) or [legacy project guide](references/legacy-projects.md).
 
 ## Research work
+
+When answering a specific Obsidian Protocol comment, read its thread with `protocol comments PROTOCOL_ID` and post the answer with `protocol reply PROTOCOL_ID COMMENT_ID` (body on stdin). Target the exact message being answered, including a researcher's follow-up. Verify the returned parent ID before reporting delivery in chat.
 
 - **Protocol.** Keep one Main Protocol. Investigate the literature when drafting or changing a scientific choice. Verify original sources, explain applicability and cite them beside the choice in the manuscript. Give the researcher the complete proposed edition and the scientific consequences of any change. Prepare and confirm an edition through [Research Protocols](references/protocols.md). An exploration may have its own Protocol tied to the exact parent edition.
 - **Results.** Capture the scripts, dependencies and data used. Generate fitted tables and figures from the named Run/Fit. Keep validation with the run. Show the exact candidate, differences and confirmation prompt in Codex. Answer follow-up questions about that candidate. Only the researcher's explicit adoption makes it formal or replaces the prior selection. Use the adopted results for writing and flag any observed problem on its selection. See [analysis runs and formal results](references/results.md).

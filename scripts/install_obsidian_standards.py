@@ -23,7 +23,8 @@ def install(vault):
         raise SystemExit("Expected regular vault directories")
     dest.mkdir(parents=True, exist_ok=True)
     assets = ROOT / "obsidian" / "council-standards"
-    for name in ("protocol-history.cjs", "main.js", "styles.css", "manifest.json"):
+    # Obsidian Sync distributes these plugin files to other desktops.
+    for name in ("main.js", "styles.css", "manifest.json"):
         target = dest / name
         if target.is_symlink():
             raise SystemExit("Refusing to replace a linked plugin file")

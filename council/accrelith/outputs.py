@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import json
 import os
 from pathlib import PurePosixPath
 
+from . import project_transaction as tx
 from .output_rules import NUMBERED, RESULT_KINDS, artifact_error
+from .project import unique_object
 from .project_registry import Registry, relative_path, stable_key, within
-from .store import FreezeError, FreezeStore, ordinary_file_info, require_text
+from .store import MAX_JSON, FreezeError, FreezeStore, ordinary_file, ordinary_file_info, require_text
 
 
 def fingerprint(root, name):
@@ -87,8 +90,8 @@ def bound_specification(root, value, reads=None):
 
 
 class Outputs:
-    def __init__(self, root):
-        self.registry = Registry(root)
+    def __init__(self, root, *, recover=True):
+        self.registry = Registry(root, recover=recover)
         self.roles = self.registry.roles()
         self.root = self.registry.root
         self.research = self.registry.project.project_type == "research"
@@ -239,11 +242,75 @@ class Outputs:
         records[name] = value
         return {**self.registry.commit(reads=reads), "data": value}
 
+    def historical_paths(self, area):
+        reference = self.registry.metadata.get("historical_outputs")
+        if reference is None:
+            return set()
+        if (
+            not self.registry.project.migrated_from_oppencouncil
+            or not isinstance(reference, dict)
+            or set(reference) != {"path", "sha256"}
+            or not isinstance(reference["path"], str)
+            or not within(reference["path"], self.roles["audit"])
+        ):
+            raise FreezeError("Invalid historical output inventory registration")
+        path = relative_path(self.root, reference["path"], required=True)
+        raw = ordinary_file(path, MAX_JSON)
+        if raw is None or tx.digest(raw) != reference["sha256"]:
+            raise FreezeError("Historical output inventory changed: " + reference["path"])
+        inventory = json.loads(raw, object_pairs_hook=unique_object)
+        if (
+            not isinstance(inventory, dict)
+            or inventory.get("schema_version") != 1
+            or inventory.get("migration_id") != self.registry.metadata["workflow_migration"]["operation_id"]
+            or not isinstance(inventory.get("files"), dict)
+            or not isinstance(inventory.get("aliases"), dict)
+        ):
+            raise FreezeError("Invalid historical output inventory")
+        files, aliases = inventory["files"], inventory["aliases"]
+        names = files.keys() | aliases.keys()
+        if files.keys() & aliases.keys():
+            raise FreezeError("Historical output cannot be both a file and an alias")
+        for name in sorted(names):
+            if (
+                name != PurePosixPath(name).as_posix()
+                or name in {area, area + "/current.md"}
+                or not within(name, area)
+                or within(name, area + "/runs")
+            ):
+                raise FreezeError("Historical output uses a reserved or out-of-area path: " + name)
+        for name in files:
+            relative_path(self.root, name, required=True)
+        for name, target in aliases.items():
+            relative = PurePosixPath(name)
+            parent = relative_path(self.root, relative.parent.as_posix(), directory=True, required=True)
+            alias = parent / relative.name
+            if (
+                not isinstance(target, str)
+                or target != PurePosixPath(target).as_posix()
+                or PurePosixPath(target).is_absolute()
+                or ".." in PurePosixPath(target).parts
+                or (relative.parent / target).as_posix() not in names
+                or not alias.is_symlink()
+                or os.readlink(alias) != target
+            ):
+                raise FreezeError("Historical output alias changed or has an unlisted target: " + name)
+            try:
+                resolved = alias.resolve(strict=True).relative_to(self.root).as_posix()
+            except (OSError, RuntimeError, ValueError) as error:
+                raise FreezeError(
+                    "Historical output alias cannot resolve inside the project: " + name
+                ) from error
+            if resolved not in files:
+                raise FreezeError("Historical output alias must resolve to an inventoried file: " + name)
+        return names
+
     def check(self):
         errors, warnings = [], []
         registered = set()
         legacy = self.registry.legacy_output_ids()
         area = self.roles.get("results" if self.research else "deliverables")
+        historical = self.historical_paths(area)
         for value in self.registry.outputs():
             try:
                 if not area or value["path"] == area or not within(value["path"], area):
@@ -290,6 +357,8 @@ class Outputs:
                 for child in dirs + files:
                     path = self.root.__class__(directory) / child
                     name = path.relative_to(self.root).as_posix()
+                    if name in historical:
+                        continue
                     if path.is_symlink():
                         errors.append({"path": name, "reason": "Linked output is unsupported"})
                     elif path.is_file() and name not in registered and child != ".DS_Store":

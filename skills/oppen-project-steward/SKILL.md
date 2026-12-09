@@ -1,7 +1,7 @@
 ---
 name: oppen-project-steward
 metadata:
-  version: "1.0.1"
+  version: "1.1.0"
 description: Compatibility name for Accrelith governance. General and research behavior follows the actual project type and existing generation.
 ---
 

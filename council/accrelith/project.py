@@ -107,6 +107,18 @@ class Project:
             self.project_type == "research" and self.metadata.get("research_workflow") == "protocol-results"
         )
 
+    @property
+    def migrated_from_oppencouncil(self):
+        receipt = self.metadata.get("workflow_migration")
+        return (
+            self.format == ACCRELITH
+            and self.run_results
+            and isinstance(receipt, dict)
+            and receipt.get("from_governor") == OPPENCOUNCIL.governor
+            and receipt.get("from_version") == OPPENCOUNCIL.version
+            and isinstance(receipt.get("operation_id"), str)
+        )
+
     def canonical_topics(self):
         text = self.registry_bytes.decode("utf-8")
         prefixes = r"(?:stepwise-r-project|oppen-project-steward|oppencouncil|accrelith)"

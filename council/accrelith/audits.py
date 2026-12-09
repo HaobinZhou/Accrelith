@@ -14,7 +14,8 @@ from pathlib import Path
 
 from . import project_transaction as tx
 from .outputs import fingerprint
-from .project import json_bytes
+from .project import json_bytes, unique_object
+from .project_format import OPPENCOUNCIL
 from .project_registry import Registry, read_table, relative_path, stable_key, within
 from .script_ops import inventory
 from .store import FreezeError, FreezeStore, now, require_text
@@ -28,6 +29,11 @@ RESIDUE = re.compile(
 )
 
 
+def audit_formats(registry):
+    current = registry.project.format
+    return (current, OPPENCOUNCIL) if registry.project.migrated_from_oppencouncil else (current,)
+
+
 def read_contract(registry, topic):
     entry = registry.metadata.get("contract_audits", {}).get(topic)
     if entry is None:
@@ -37,12 +43,17 @@ def read_contract(registry, topic):
     if tx.digest(raw) != entry["sha256"]:
         raise FreezeError("Managed contract audit changed: " + entry["path"])
     # The JSON record is an explicit fenced block, not a permissive YAML parser.
-    from .project import unique_object
-
-    prefix = registry.project.format.section("audit", "start") + "\n```json\n"
-    suffix = "\n```\n" + registry.project.format.section("audit", "end")
     text = raw.decode("utf-8")
-    if text.count(prefix) != 1 or text.count(suffix) != 1:
+    boundaries = [
+        (owner.section("audit", "start"), owner.section("audit", "end"))
+        for owner in audit_formats(registry)
+    ]
+    found = [(start, end) for start, end in boundaries if start in text or end in text]
+    if len(found) != 1:
+        raise FreezeError("Malformed current audit record")
+    start, end = found[0]
+    prefix, suffix = start + "\n```json\n", "\n```\n" + end
+    if text.count(prefix) != 1 or text.count(suffix) != 1 or text.index(prefix) >= text.index(suffix):
         raise FreezeError("Malformed current audit record")
     result = json.loads(text.split(prefix, 1)[1].split(suffix, 1)[0], object_pairs_hook=unique_object)
     if result.get("topic") != topic or result.get("schema_version") != 1:
@@ -166,12 +177,12 @@ def verify_run(registry, stage):
     entry = registry.metadata.get("audit_runs", {}).get(stage)
     if not entry:
         return {"stage": stage, "registered": False}
-    name = current + f"/.{registry.project.skill}-run.json"
+    name = entry["path"]
+    if name not in {current + f"/.{owner.governor}-run.json" for owner in audit_formats(registry)}:
+        raise FreezeError("Audit run manifest path is outside its registered stage: " + name)
     raw = tx.read_bytes(relative_path(registry.root, name, required=True))
-    if entry["path"] != name or tx.digest(raw) != entry["sha256"]:
+    if tx.digest(raw) != entry["sha256"]:
         raise FreezeError("Audit run manifest changed: " + name)
-    from .project import unique_object
-
     manifest = json.loads(raw, object_pairs_hook=unique_object)
     if manifest.get("schema_version") != 1 or manifest.get("stage") != stage:
         raise FreezeError("Invalid Audit run manifest")
@@ -231,7 +242,7 @@ def promote(root, stage, staging, *, fault=None):
         manifest_raw = json_bytes(manifest)
         writes[manifest_name] = manifest_raw
         existing = registry.metadata.get("audit_runs", {}).get(stage)
-        if existing and existing == {"path": manifest_name, "sha256": tx.digest(manifest_raw)}:
+        if existing and existing["sha256"] == tx.digest(manifest_raw):
             verify_run(registry, stage)
             return {"changed_paths": [], "stage": stage}
         if registry.project.run_results:

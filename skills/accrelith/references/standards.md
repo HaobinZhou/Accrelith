@@ -52,6 +52,8 @@ In an established v5 registered-file research project, Level 3 can use a confirm
 
 ## Editing Standards in Obsidian
 
-Open `Standards/规范总览.base` and select a standard. Edit its enablement, wording, strength or subject in the Council form. **保存工作稿** shows the differences for human confirmation. To retire a standard, clear **启用**, save the draft and choose **确认停用**. To reactivate it, open its row under **已停用**, enable it, save and confirm. The overview can restore a missing working note from its confirmed version. Conflicting or damaged confirmations pause matching in the affected scope.
+Open `Standards/规范总览.base` and select a standard. A pending draft opens with its changes and a **确认生效** button at the top. The working note also shows this button beside the pending version. Clicking it adopts the displayed version. A stale version requires another review.
+
+To change a standard, select **编辑规范**, edit its wording, strength, subject or enablement, then choose **保存工作稿** to review the changes. To retire a standard, clear **启用**, save the draft and choose **确认停用**. To reactivate it, open its row under **已停用**, enable it, save and confirm. The overview can restore a missing working note from its confirmed version. Conflicting or damaged confirmations pause matching in the affected scope.
 
 The reviewing host binds the vault with `standards migrate-vault VAULT --review-host`. Use `standards organize-vault` for legacy working files. Install the desktop form with `python3 scripts/install_obsidian_standards.py VAULT` and enable Council 规范 in Obsidian. The local Council service processes those reviews. Other machines can edit synced working notes and bind a local search index. Immutable snapshots and confirmations live in `Standards/维护资料`.

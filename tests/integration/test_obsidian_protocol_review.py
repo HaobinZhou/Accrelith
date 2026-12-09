@@ -3,17 +3,19 @@
 import json
 import os
 import subprocess
+import sys
 import uuid
+from pathlib import Path
 
 import pytest
 
 
-def test_protocol_is_read_only_and_comments_follow_the_quoted_edition():
+def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
     vault_name = os.environ.get("COUNCIL_OBSIDIAN_TEST_VAULT")
     if not vault_name:
         pytest.skip("Set COUNCIL_OBSIDIAN_TEST_VAULT to exercise the live desktop")
     script = r"""
-    async function check(id) {
+    async function check(id, python, helper, settings) {
         const {vault, workspace} = app;
         const folder = "Protocols/桌面验收-" + id;
         const comments = "Protocols/维护资料/评论/" + id;
@@ -25,11 +27,11 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition():
             [...document.querySelectorAll(selector)].find(modal => !openModals.has(modal));
         const removedSection = "\n## 退出标准\n\n停止研究随访。\n";
         const source = "---\ncouncil_protocol: " + id + "\nprotocol_edition: 第一稿\n---\n\n" +
-            "# 示例方案\n\n## 研究对象\n\n各观察月分别入组。\n\n- [ ] 清单示例\n" +
+            "# 示例方案\n\n## 研究对象\n\n各*观察月*分别入组。\n\n- [ ] 清单示例\n" +
             "\n**补充说明**采用旧方法。[^basis]\n" +
             "\n观察频率保持不变。\n\n按月复查。[^retired]\n\n记录单位相同。\n\n模型按月估计。\n" +
             "\n| 方案 | 次数 |\n| --- | --- |\n| 甲组 | 12 |\n| 乙组 | 24 |\n" +
-            "\n## 数据来源\n\n数据平台自行维护。\n" + removedSection +
+            "\n## 数据来源\n\n数据平台自行维护。\n\n重复定位。重复**定位**。\n" + removedSection +
             "\n## 文献\n\n[^basis]: 第一稿出处。[文章](https://example.org/old)\n[^retired]: 旧版来源。\n";
         const selected = "各观察月分别入组。";
         const click = (root, action) => {
@@ -81,7 +83,63 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition():
             await wait(() => leaf.view.contentEl.querySelector(".council-protocol-comment"), "saved comment");
             const unchanged = await vault.read(file) === source;
             const folderEntry = vault.getAbstractFileByPath(comments);
-            const stored = await vault.read(folderEntry.children[0]);
+            const firstComment = folderEntry.children[0];
+            const stored = await vault.read(firstComment);
+            // A pre-thread comment on exactly the same passage as the new comment.
+            const legacy = stored.replace(/^(author|quote_start):.*\n/gm, "");
+            await vault.create(comments + "/legacy-target.md", legacy);
+            const execFile = require("util").promisify(require("child_process").execFile);
+            const machineReply = async (parent, text) => {
+                const args = [helper, "protocol", "reply", id, parent, "--text", text];
+                const {stdout} = await execFile(python, args,
+                    {env:{...process.env, ACCRELITH_STANDARDS_DIR:settings}});
+                return JSON.parse(stdout).id;
+            };
+            const answer = await machineReply("legacy-target", "第一条机器答复。");
+            let discussionLeaf = leaf;
+            const findTurn = id =>
+                discussionLeaf.view.commentList?.querySelector('[data-comment-id="' + id + '"]');
+            const marker = ".council-comment-anchor", box = ".council-thread-popup:popover-open";
+            const shows = (view, n) => view.commentButton?.textContent === "查看评论（" + n + "）";
+            const turn = await wait(() => findTurn(answer), "agent reply arriving in the open desktop");
+            if (turn.parentElement !== findTurn("legacy-target") ||
+                !turn.querySelector(".council-comment-author").textContent.includes("Codex"))
+                throw Error("The answer must be attributed to Codex under the exact legacy comment");
+            const parts = [...article.querySelectorAll(marker)];
+            if (parts.map(p => p.textContent).join("") !== selected ||
+                getComputedStyle(parts[0]).textDecorationStyle !== "dashed" ||
+                !article.querySelector("em"))
+                throw Error("The underline must cover the selected formatted passage");
+            parts[0].dispatchEvent(new MouseEvent("mouseenter"));
+            const hover = await wait(() => leaf.view.contentEl.querySelector(box), "hover conversation");
+            if (!hover.querySelector('[data-comment-id="' + firstComment.basename + '"]'))
+                throw Error("Both conversations on the same text must be available");
+            click(hover.querySelector('[data-comment-id="' + answer + '"]'), "reply-comment");
+            const followUp = await wait(() => document.querySelector('[data-council-field=comment]'),
+                "reply form");
+            const replyModal = followUp.closest(".modal");
+            if (replyModal.querySelector("blockquote").textContent !== "第一条机器答复。")
+                throw Error("Wrong parent");
+            followUp.value = "继续追问。";
+            followUp.dispatchEvent(new Event("input", {bubbles:true}));
+            click(replyModal, "save-comment");
+            const directReply = ":scope > .council-protocol-reply";
+            const question = await wait(() => findTurn(answer)?.querySelector(directReply),
+                "researcher's follow-up");
+            const questionId = question.dataset.commentId;
+            const last = await machineReply(questionId, "第二条机器答复。");
+            const intact = () => findTurn(last)?.parentElement === findTurn(questionId) &&
+                findTurn(questionId)?.parentElement === findTurn(answer) &&
+                findTurn(answer)?.parentElement === findTurn("legacy-target") &&
+                !!findTurn(last) &&
+                discussionLeaf.view.commentList?.querySelectorAll(".council-protocol-comment").length === 2;
+            await wait(intact, "four-turn conversation on the correct root");
+            selection.removeAllRanges();
+            article.querySelector(marker).click();
+            const pinned = await wait(() => leaf.view.contentEl.querySelector(box), "clicked conversation");
+            if (!pinned.querySelector('[data-comment-id="' + last + '"]'))
+                throw Error("Latest reply missing from the inline conversation");
+            pinned.querySelector(".council-thread-close").click();
             const hash = stored.match(/^content_sha256: ["']?([a-f0-9]{64})/m)[1];
             if (!vault.getAbstractFileByPath("Protocols/维护资料/历史版本"))
                 await vault.createFolder("Protocols/维护资料/历史版本");
@@ -92,17 +150,61 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition():
             await leaf.openFile(file);
             await wait(() => leaf.view.contentEl.querySelector(".council-protocol-comment"),
                 "comment after reopen");
+            await wait(intact, "thread after reopen");
             await vault.modify(file, source.replace("第一稿", "第二稿").replace("旧方法", "新方法")
                 .replace("第一稿出处", "第二稿出处").replace("example.org/old", "example.org/new")
                 .replace("按月复查。[^retired]", "按月复查。")
                 .replace("模型按月估计。", "模型按月估计。[^fresh]")
                 .replace("[^retired]: 旧版来源。", "[^fresh]: 新版来源。")
                 .replace("| 乙组 | 24 |", "| 乙组 | 36 |\n| 丙组 | 48 |")
-                .replace(selected, "更新研究对象。").replace(removedSection, ""));
-            const old = await wait(() => {
-                const entry = leaf.view.contentEl.querySelector(".council-protocol-comment");
-                return entry?.textContent.includes("历史稿") && entry.textContent;
-            }, "anchoring the comment to the old edition");
+                .replace("各*观察月*分别入组。", "更新研究对象。").replace(removedSection, ""));
+            await wait(() => shows(leaf.view, 0) && !leaf.view.contentEl.querySelector(marker),
+                "old comments and marks hidden in revised edition");
+            const repeated = [...leaf.view.contentEl.querySelectorAll("article p")]
+                .find(p => p.textContent === "重复定位。重复定位。");
+            const second = document.createRange();
+            second.setStart(repeated.firstChild, "重复定位。".length);
+            second.setEndAfter(repeated.lastChild);
+            selection.removeAllRanges();
+            selection.addRange(second);
+            click(leaf.view.contentEl, "add-comment");
+            const newForm = await wait(() => fixtureModal(".modal:has([data-council-field=comment])"),
+                "second comment form");
+            const newInput = newForm.querySelector('[data-council-field=comment]');
+            newInput.value = "第二处的新版评论";
+            newInput.dispatchEvent(new Event("input", {bubbles:true}));
+            click(newForm, "save-comment");
+            await wait(() => shows(leaf.view, 1) && repeated.querySelector(marker),
+                "new edition mark");
+            if (repeated.firstChild.textContent !== "重复定位。" ||
+                [...repeated.querySelectorAll(marker)].map(el => el.textContent).join("") !== "重复定位。")
+                throw Error("The second identical phrase must be marked, including its formatted text");
+            const currentId = leaf.view.commentList.querySelector("[data-comment-id]").dataset.commentId;
+            const currentFile = vault.getAbstractFileByPath(comments + "/" + currentId + ".md");
+            const currentRaw = await vault.read(currentFile);
+            const withQuote = (text, quote) => text.replace(/^quote:.*$/m, "quote: '" + quote + "'");
+            const sectionNote = withQuote(currentRaw, "").replace(/^quote_start:.*\n/m, "");
+            const extras = [];
+            for (const [name, raw] of [
+                ["overlap", withQuote(currentRaw, "重复")],
+                ["section", sectionNote],
+                ["whole", sectionNote.replace("section: 数据来源", "section: 整篇方案")],
+                ["other-hash", currentRaw.replace(leaf.view.reviewed.hash, "0".repeat(64))],
+            ]) extras.push(await vault.create(comments + "/" + name + ".md", raw));
+            await wait(() => shows(leaf.view, 4) && leaf.view.contentEl.querySelector("h2 " + marker),
+                "section, whole-document and same-label edition filtering");
+            if (leaf.view.contentEl.querySelector("h2 " + marker).textContent !== "数据来源" ||
+                leaf.view.contentEl.querySelector("h1 " + marker)) throw Error("Incorrect section underline");
+            selection.removeAllRanges();
+            repeated.querySelector(marker).click();
+            const shared = leaf.view.contentEl.querySelector(box);
+            if (shared?.querySelectorAll("[data-comment-id]").length !== 2 ||
+                !shared.querySelector('[data-comment-id="overlap"]'))
+                throw Error("Incorrect overlapping threads");
+            shared.querySelector(".council-thread-close").click();
+            for (const extra of extras) await vault.delete(extra);
+            await wait(() => shows(leaf.view, 1) && !leaf.view.contentEl.querySelector("h2 " + marker),
+                "removing temporary section and overlap annotations");
             const sectionRow = [...leaf.view.contentEl.querySelectorAll(".council-section-heading")]
                 .find(row => row.querySelector("h2")?.textContent === "研究对象");
             click(sectionRow, "section-history");
@@ -170,16 +272,48 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition():
                 return text?.includes("停止研究随访。") && text;
             }, "reading the text from the edition before deletion");
             closeHistory();
-            click(leaf.view.contentEl, "read-earlier-protocol");
-            historyLeaf = await wait(() => workspace.getLeavesOfType("council-protocol-review")
-                .find(l => l.view.file === snapshot && l.view.contentEl.querySelector("article p")),
-                "opening the reviewed historical edition");
+            historyLeaf = workspace.getLeaf("tab");
+            await historyLeaf.openFile(snapshot);
+            discussionLeaf = historyLeaf;
+            await wait(intact, "original conversation in the archived edition");
+            if (findTurn(currentId) || !shows(historyLeaf.view, 5))
+                throw Error("The archive must show only its own messages");
             const original = historyLeaf.view.contentEl.querySelector("article p").textContent;
-            return {openType, noEditor, locked, quote, section, unchanged, stored, normal, old, original,
+            const openDelete = async entry => {
+                click(entry, "delete-comment");
+                const selector = ".modal:has([data-council-action=confirm-delete-comment])";
+                const confirm = await wait(() => fixtureModal(selector),
+                    "comment deletion prompt");
+                const preview = confirm.querySelector("blockquote").textContent;
+                if (preview !== entry.querySelector("p.council-value").textContent)
+                    throw Error("Deletion preview must identify the selected message");
+                return confirm;
+            };
+            click(await openDelete(findTurn(answer)), "cancel-delete-comment");
+            if (!intact() || !vault.getAbstractFileByPath(comments + "/" + answer + ".md"))
+                throw Error("Cancelling deletion must preserve the conversation");
+            click(await openDelete(findTurn(answer)), "confirm-delete-comment");
+            const survivors = () => !findTurn(answer) && !!findTurn("legacy-target") &&
+                findTurn(questionId)?.classList.contains("council-protocol-comment") &&
+                findTurn(last)?.parentElement === findTurn(questionId);
+            await wait(survivors, "descendants after deleting a reply");
+            click(await openDelete(findTurn(firstComment.basename)), "confirm-delete-comment");
+            await wait(() => shows(leaf.view, 1) && shows(historyLeaf.view, 3),
+                "updated count on both editions");
+            await historyLeaf.openFile(vault.getAbstractFileByPath(comments + "/legacy-target.md"));
+            await historyLeaf.openFile(snapshot);
+            await wait(() => survivors() && !findTurn(firstComment.basename) && shows(historyLeaf.view, 3),
+                "deletion after reopening the protocol");
+            if (vault.getAbstractFileByPath(comments + "/" + answer + ".md") ||
+                vault.getAbstractFileByPath(comments + "/" + firstComment.name))
+                throw Error("Deleted comment files are still active");
+            return {openType, noEditor, locked, quote, section, unchanged, stored, normal, original,
                 chapterOnly, removedLabel, removedBody, checkedReferences, gapInside, gapBetween,
                 onlyReferenceChanged, wordPair, cleanStrong, cleanHeaders, oldCells, newCells,
-                decoration, highlight, clickedMark};
+                decoration, highlight, clickedMark, trashed:[firstComment.name, answer + ".md"]};
         } finally {
+            fixtureModal(".modal:has([data-council-action=cancel-delete-comment])")
+                ?.querySelector('[data-council-action=cancel-delete-comment]').click();
             if (fixtureModal(".council-section-modal")) closeHistory();
             const modal = document.querySelector('[data-council-field=comment]')?.closest(".modal");
             modal?.querySelector('[data-council-action=cancel-comment]')?.click();
@@ -201,18 +335,31 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition():
     }
     """
     fixture_id = "protocol-test-" + uuid.uuid4().hex
-    code = f"({script.strip()})({json.dumps(fixture_id)}).then(JSON.stringify)"
+    location = subprocess.run(
+        ["obsidian", f"vault={vault_name}", "eval", "code=app.vault.adapter.getBasePath()"],
+        capture_output=True, text=True, check=True, timeout=15,
+    )
+    assert location.stdout.startswith("=> "), location.stdout or location.stderr
+    vault_path = location.stdout.removeprefix("=> ").strip()
+    (tmp_path / "vault.local.json").write_text(json.dumps({"vault": vault_path}), encoding="utf-8")
+    helper = Path(__file__).resolve().parents[2] / "skills/accrelith/scripts/accrelith.py"
+    params = [fixture_id, sys.executable, str(helper), str(tmp_path)]
+    code = f"({script.strip()})(...{json.dumps(params)}).then(JSON.stringify)"
     result = subprocess.run(
         ["obsidian", f"vault={vault_name}", "eval", f"code={code}"],
         capture_output=True, text=True, check=True, timeout=50,
     )
     assert result.stdout.startswith("=> "), result.stdout or result.stderr
     outcome = json.loads(result.stdout.removeprefix("=> "))
+    for name in outcome["trashed"]:
+        [trashed] = (Path(vault_path) / ".trash").rglob(name)
+        assert fixture_id in trashed.read_text(encoding="utf-8")
+        trashed.unlink()
     assert outcome["openType"] == "council-protocol-review"
     assert outcome["noEditor"] and outcome["locked"] and outcome["unchanged"] and outcome["normal"]
     assert outcome["quote"] == "各观察月分别入组。" and outcome["section"] == "研究对象"
     assert "content_sha256:" in outcome["stored"] and "这一条需要说明。" in outcome["stored"]
-    assert "历史稿 · 第一稿" in outcome["old"] and outcome["quote"] in outcome["old"]
+    assert "quote_start:" in outcome["stored"]
     assert outcome["original"] == outcome["quote"]
     assert "第一稿 → 第二稿" in outcome["chapterOnly"]
     assert "各观察月分别入组。" in outcome["chapterOnly"] and "更新研究对象。" in outcome["chapterOnly"]

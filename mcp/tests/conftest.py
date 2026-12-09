@@ -38,7 +38,14 @@ def settings(tmp_path):
     )
     (memory / "entries/M-0001.md").write_text("# Example\n检索 alpha\nline three\n", encoding="utf-8")
     (project / "notes.md").write_text("private-project-content\n", encoding="utf-8")
+    vault = tmp_path / "Council"
+    (vault / ".obsidian").mkdir(parents=True)
+    (vault / "Protocols").mkdir()
+    (vault / "Protocols/方案.md").write_text("检索 alpha", encoding="utf-8")
+    binding = tmp_path / "vault.local.json"
+    binding.write_text(json.dumps({"vault": str(vault)}))
     settings = Settings(
+        vault_binding=binding,
         public_url="https://project.example.test",
         projects_file=tmp_path / "projects.local.json",
         state_dir=tmp_path / "state",
@@ -51,7 +58,6 @@ def settings(tmp_path):
 @pytest.fixture
 def client(settings):
     app = create_app(settings)
-    app.state.catalog.refresh()
     with TestClient(app, base_url=settings.public_url, follow_redirects=False) as client:
         yield client
 
@@ -96,8 +102,8 @@ def consent_form(client, response):
     return dict(re.findall(r'type="hidden" name="([^"]+)" value="([^"]+)"', page.text))
 
 
-def login_code(client, credentials):
-    response, verifier = begin(client, credentials)
+def login_code(client, credentials, **authorize_params):
+    response, verifier = begin(client, credentials, **authorize_params)
     form = consent_form(client, response)
     settings = client.app.state.provider.settings
     form.update(

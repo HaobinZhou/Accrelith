@@ -18,7 +18,7 @@ from .store import FreezeError
 ALIASES = {"stepwise-r-project": "research", "oppen-project-steward": "general"}
 NESTED = {"memory", "review", "attention", "audit", "scripts", "explore", "release", "data"}
 SWITCHES = {"--check", "--apply", "--replace", "--bootstrap", "--actionable", "--help", "-h"}
-V5_ONLY = {"upgrade-v5", "project-type", "scripts", "explore", "release", "data"}
+V5_ONLY = {"upgrade-v5", "migrate-v1", "project-type", "scripts", "explore", "release", "data"}
 LEGACY_ONLY = {"upgrade-v4", "upgrade-layout", "managed-state", "migrate", "function-audit"}
 
 

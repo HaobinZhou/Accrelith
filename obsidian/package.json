@@ -1,0 +1,10 @@
+{
+  "name": "accrelith-obsidian-build",
+  "private": true,
+  "scripts": {
+    "build": "esbuild council-standards/plugin.cjs --bundle --platform=node --format=cjs --target=es2022 --external:obsidian --charset=utf8 --outfile=council-standards/main.js --banner:js=\"// Generated from plugin.cjs. Rebuild with npm run build in obsidian/.\""
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

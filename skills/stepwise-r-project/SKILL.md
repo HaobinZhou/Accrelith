@@ -1,7 +1,7 @@
 ---
 name: stepwise-r-project
 metadata:
-  version: "1.0.1"
+  version: "1.1.0"
 description: Compatibility name for Accrelith governance. Research project behavior follows the actual project type, in any language.
 ---
 

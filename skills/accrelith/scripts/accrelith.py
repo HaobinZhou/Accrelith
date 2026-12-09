@@ -12,7 +12,10 @@ if sys.path and Path(sys.path[0]).resolve() == Path(__file__).resolve().parent:
     sys.path.pop(0)
 
 source = Path(__file__).resolve().parents[3] / "council"
-needs_vault_parser = sys.argv[1:2] in (["standards"], ["protocol"], ["results"]) and importlib.util.find_spec("yaml") is None
+needs_vault_parser = (
+    sys.argv[1:2] in (["standards"], ["protocol"], ["results"], ["migrate-v1"])
+    and importlib.util.find_spec("yaml") is None
+)
 if (sys.version_info < (3, 10) or needs_vault_parser) and __name__ == "__main__":
     runtime = source / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     if runtime.is_file() and Path(sys.executable).absolute() != runtime.absolute():
