@@ -41,7 +41,7 @@ The Codex skill looks up your Standards and works with the records in your proje
 
 ## “Same as last time.” Two very different Friday afternoons
 
-[![A researcher keeps correcting the follow-up dates before Friday’s meeting. With a confirmed Standard, Codex delivers the HbA1c figure and its audit table on the first try.](docs/assets/friday-afternoon.en.png)](docs/assets/friday-afternoon.en.png?raw=1)
+[![A researcher keeps correcting the follow-up dates before Friday’s meeting. With a confirmed Standard, Codex delivers the HbA1c figure and its audit table on the first try.](docs/assets/friday-afternoon.en.jpg)](docs/assets/friday-afternoon.en.jpg?raw=1)
 
 It’s 4:30 on Friday afternoon. You’re putting together the slides for the diabetes clinic’s team meeting. Last quarter’s figure showed how HbA1c changed from baseline to three months. It took you and Codex three rounds of revisions to get it right. This quarter’s data just came in. You open a new chat. Both versions of the story use the same fictional data.
 
