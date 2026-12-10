@@ -7,42 +7,28 @@ Accrelith is an open-source toolkit for researchers working with Codex. Codex lo
 
 ## Get started
 
-**Obsidian Desktop is required for Accrelith.** Your agent works in the project folder. You use Obsidian to review proposed Standards, decide which versions take effect, and comment on research Protocols. One vault can hold reviews for several projects.
+**1. Install Obsidian Desktop.** It is required for reviewing Standards and study Protocols in Accrelith. [Download Obsidian](https://obsidian.md/download)
 
-1. Install Obsidian Desktop. Open a vault you already use, or create one named `Accrelith`. A vault is a folder on your computer. Open it once and copy its full folder path for the agent. [Download Obsidian](https://obsidian.md/download) · [Create or open a vault](https://help.obsidian.md/vault)
-2. Open a local coding agent such as Codex that can run terminal commands and write files on your computer. Replace `VAULT_PATH` below with the path you copied, then paste the request into the agent.
+**2. Paste this request into Codex on this computer.** You can send it as written.
 
-   ```text
-   Install Accrelith from https://github.com/HaobinZhou/Accrelith on this computer.
-   My Obsidian vault is "VAULT_PATH". Use this computer to review and confirm Standards.
-   Install Git and uv if needed, clone the repository into a permanent folder (or use my existing checkout),
-   and install the runtime and Codex skill. Bind my vault, install the bundled Obsidian plugin,
-   and start the local review service. Verify that the service is running and that you can
-   retrieve the full text of STANDARD-WRITING. Find the Standards overview in the vault
-   and give me an Obsidian link that opens it.
-   ```
-
-3. Reopen the vault. Under **Settings → Community plugins**, turn on community plugins and search **Installed plugins** for `Accrelith`, then enable the match. Under **Settings → Core plugins**, enable **Bases** if needed. Open the overview link from your agent. You can return to the overview using the table icon in the left ribbon. A new vault may have an empty overview. [Obsidian plugin settings](https://help.obsidian.md/community-plugins)
-
-<details>
-<summary>Installation commands for the agent</summary>
-
-From the repository root, run these commands in order. Replace each `VAULT_PATH` with the same absolute path. The installer links the skills to this checkout, so keep it in place.
-
-```sh
-uv run --python 3.12 scripts/install.py --python 3.12 --skill-dir "~/.agents/skills"
-uv run --project council --no-sync accrelith-project standards migrate-vault "VAULT_PATH" --review-host
-uv run --project council --no-sync python scripts/install_obsidian_standards.py "VAULT_PATH"
-uv run --project council --no-sync accrelith --directory . start
-uv run --project council --no-sync accrelith --directory . status
-uv run --project council --no-sync accrelith-project standards search STANDARD-WRITING
+```text
+Install Accrelith on this computer from https://github.com/HaobinZhou/Accrelith
+Set up the dependencies, the local workbench and the Codex skill.
+Use my existing Accrelith vault if it is already bound. For a first installation,
+create a vault named “Accrelith Vault” in my Documents folder and open it in Obsidian.
+Bind the vault, enable Bases, and install and enable the bundled Accrelith plugin.
+Start the local review service and verify that it is running. Read STANDARD-WRITING
+with the installed skill, open the Standards overview in Obsidian, and give me its link.
 ```
 
-The status command should return `"running": true`. The search should return the title and full text of the [writing Standard](council/accrelith/public_standards/STANDARD-WRITING.md). The vault overview lists local proposals and their review state. If the vault is synced across computers, use `--review-host` on the one that will process confirmations.
+If you want to use an existing Obsidian vault on a first install, add its name to the request. When Codex finishes, the Standards overview should be open. It can be empty until you propose your first Standard.
 
-On Windows, skill installation requires permission to create directory symlinks. The desktop plugin locates the checkout through `ACCRELITH_DIRECTORY` or the default `~/.codex/skills/accrelith` link. When using the `~/.agents/skills` location above on Windows, set `ACCRELITH_DIRECTORY` to the absolute checkout path in the Obsidian user's environment and restart the app.
+### Try a review in Obsidian
 
-</details>
+Start a new Codex chat in your research project and say **“Use `$accrelith` to manage this project.”** The plugin currently displays its controls in Chinese. The steps below identify them by icon or position.
+
+- **Review a Standard.** “Draft a Standard for this project that asks me to check the units on figure axes before submission. Write the proposal in English and give me its Obsidian link.” Open the proposal and use the checklist icon in the note toolbar to review the changes. To edit the wording, use the sliders icon, change the text and press the highlighted save button. When you agree with the proposed version, press the highlighted confirmation button beneath the changes. Ask the agent which Standard now applies to figures in this project.
+- **Review a Protocol.** “Publish the current study Protocol to my Obsidian vault for comments and give me the link.” Follow the link to the published copy under `Protocols/`. Select the passage you want to discuss, then click the first button next to the edition label above the text. Enter your comment and press the highlighted save button. The comment records the passage and the edition you read. Ask the agent to review your comments, revise the Protocol in the project, and bring the new edition back for confirmation.
 
 ### Read Standards and Protocols in ChatGPT
 
@@ -55,24 +41,38 @@ If you already use the `project` HTTPS connection, keep its address. After updat
 
 ### Use the same vault on a second computer
 
-On both desktops, open **Settings → Sync → Vault configuration sync** and enable syncing for both installed community plugins and the active community plugin list. Let the first computer finish uploading, wait for the second to download, then restart Obsidian on the second computer. If you installed an earlier version of Accrelith, update the checkout and rerun the plugin installer on the first computer so Sync receives the bundled plugin. The computer that processes Standard confirmations also needs a local Accrelith installation bound to the vault as the review host. [Obsidian Sync settings](https://help.obsidian.md/sync/settings)
+If you already use Obsidian Sync, install Obsidian Desktop on the second computer. Ask Codex on each computer to open the same synced vault and enable sync for both installed community plugins and the active plugin list. Have Codex verify the upload on the first computer and the download on the second, then reopen the second vault and check that the Accrelith overview opens. For an older installation, have Codex update the plugin on the first computer before syncing. Keep the existing review host for Standard confirmations. [Obsidian Sync settings](https://help.obsidian.md/sync/settings)
 
-### Try a review in Obsidian
+<details>
+<summary>Installation reference for Codex</summary>
 
-Start a new Codex chat in your research project and say **“Use `$accrelith` to manage this project.”** The plugin currently displays its controls in Chinese. The steps below identify them by icon or position.
+Install Git and uv if needed. Keep the checkout in a permanent folder outside the vault. Reuse the existing skill location on an upgrade. On first install, create or open the chosen vault in Obsidian so its settings folder exists before binding. Run the following commands from the checkout using the vault's absolute path.
 
-- **Review a Standard.** “Draft a Standard for this project that asks me to check the units on figure axes before submission. Write the proposal in English and give me its Obsidian link.” Open the proposal and use the checklist icon in the note toolbar to review the changes. To edit the wording, use the sliders icon, change the text and press the highlighted save button. When you agree with the proposed version, press the highlighted confirmation button beneath the changes. Ask the agent which Standard now applies to figures in this project.
-- **Review a Protocol.** “Publish the current study Protocol to my Obsidian vault for comments and give me the link.” Follow the link to the published copy under `Protocols/`. Select the passage you want to discuss, then click the first button next to the edition label above the text. Enter your comment and press the highlighted save button. The comment records the passage and the edition you read. Ask the agent to review your comments, revise the Protocol in the project, and bring the new edition back for confirmation.
+```sh
+uv run --python 3.12 scripts/install.py --python 3.12 --skill-dir "~/.agents/skills"
+uv run --project council --no-sync accrelith-project standards migrate-vault "VAULT_PATH" --review-host
+uv run --project council --no-sync python scripts/install_obsidian_standards.py "VAULT_PATH"
+uv run --project council --no-sync accrelith --directory . start
+uv run --project council --no-sync accrelith --directory . status
+uv run --project council --no-sync accrelith-project standards refresh-reviews
+uv run --project council --no-sync accrelith-project standards search STANDARD-WRITING
+```
+
+The plugin installer copies the files into the bound vault. In that vault, turn on community plugins, enable `council-standards` and the core `bases` plugin, then run the Accrelith overview command (`council-standards:overview`). Codex can use Obsidian's desktop controls or its CLI when available. Check that the overview actually opens, the service reports `"running": true`, and the Standard search returns the full requirement. [Obsidian CLI](https://help.obsidian.md/cli)
+
+Use `--review-host` on the computer that processes confirmations. On Windows, the skill installer needs permission to create directory symlinks. If the skill is under `~/.agents/skills`, set the user's `ACCRELITH_DIRECTORY` to the checkout path and restart Obsidian so the plugin can find the runtime.
+
+</details>
 
 ## Select a formal result in conversation
 
-Imagine a germination study. Codex has prepared a candidate figure, and you want to check its denominator.
+A fictional community clinic wants to know what proportion of adults with type 2 diabetes seen from October through December had a flu vaccination documented for that season. Codex prepares a figure from the sample records.
 
-> **You** Did you count the seeds that never germinated?<br>
-> **Codex** Yes. Of the 120 seeds sown, 84 germinated. The 70% in the figure comes from those counts in this run.<br>
-> **You** Make this the final result.
+> **You** Did you count patients or visits? What happened to people with no vaccination record?<br>
+> **Codex** I counted each of the 120 patients once. Of those, 84 had a vaccination recorded and 36 had no record. The figure shows the proportion with a documented vaccination as 84/120 (70%).<br>
+> **You** Use this figure showing 84/120 as the formal result.
 
-Accrelith updates the formal results index and keeps the previous selection and the checks for this run. When you write the report, you can trace the figure to its research plan, analysis code and original estimate.
+Accrelith records the selected figure and the run that produced it. When you write the report, you can trace the percentage back to its numerator and denominator.
 
 ## What a study leaves behind
 

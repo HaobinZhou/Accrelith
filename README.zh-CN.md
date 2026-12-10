@@ -7,42 +7,27 @@ Accrelith 是一套给研究者和 Codex 使用的开源工具。Codex 查文献
 
 ## 开始使用
 
-**Obsidian 桌面版是 Accrelith 的必需应用。** Agent 在项目文件夹里工作。你在 Obsidian 里审阅 Standard、决定哪一版生效，也可以阅读研究方案并给具体段落留意见。多个项目可以共用一个审阅仓库。
+**1. 安装 Obsidian 桌面版。** 这是 Accrelith 审阅规范和研究方案的必需应用。[下载 Obsidian](https://obsidian.md/download)
 
-1. 安装 Obsidian 桌面版。打开已有的笔记仓库（vault），或新建一个名为 `Accrelith` 的仓库。仓库就是电脑上的一个文件夹。打开一次，记下这个文件夹的完整路径，稍后交给 Agent。[下载 Obsidian](https://obsidian.md/download) · [创建或打开仓库](https://help.obsidian.md/vault)
-2. 打开能在本机运行命令、读写文件的 Agent，例如 Codex。把下面的 `VAULT_PATH` 换成刚才的完整路径，然后把整段话发给它。
+**2. 打开这台电脑上的 Codex，原样发送下面这段话。**
 
-   ```text
-   请从下面的 GitHub 仓库把 Accrelith 安装到这台电脑。
-   https://github.com/HaobinZhou/Accrelith
-   我的 Obsidian 仓库是“VAULT_PATH”，用这台电脑审阅和确认 Standard。
-   请检查 Git 和 uv，缺少哪个就安装哪个。把仓库克隆到一个长期保留的目录（已有克隆就沿用），
-   安装运行环境和 Codex Skill，绑定我的笔记仓库，安装仓库自带的 Obsidian 插件，
-   并启动本地审阅服务。请验证服务正在运行、笔记仓库里有 Standards/规范总览.base，
-   而且能检索到 STANDARD-WRITING 的全文。最后告诉我该打开哪个仓库、启用哪个插件。
-   ```
-
-3. 重新打开这个笔记仓库。在「设置 → 第三方插件」中允许使用第三方插件，然后在已安装列表中启用 **Accrelith 规范**。如果还没启用 **Bases（数据库）**，在「设置 → 核心插件」中打开它。在命令面板搜索「打开规范总览」，即可进入审阅表。新仓库最初可以没有本地规范。[Obsidian 插件设置](https://help.obsidian.md/community-plugins)
-
-<details>
-<summary>给 Agent 的安装命令</summary>
-
-以下命令从 Accrelith 仓库根目录依次运行。把两处 `VAULT_PATH` 替换为同一个笔记仓库的绝对路径。Skill 通过符号链接指向这份代码，请将克隆目录保留在原处。
-
-```sh
-uv run --python 3.12 scripts/install.py --python 3.12 --skill-dir "~/.agents/skills"
-uv run --project council --no-sync accrelith-project standards migrate-vault "VAULT_PATH" --review-host
-uv run --project council --no-sync python scripts/install_obsidian_standards.py "VAULT_PATH"
-uv run --project council --no-sync accrelith --directory . start
-uv run --project council --no-sync accrelith --directory . status
-uv run --project council --no-sync accrelith-project standards search STANDARD-WRITING
+```text
+请从 https://github.com/HaobinZhou/Accrelith 安装 Accrelith，并在这台电脑上配置好。
+请安装所需依赖、本地工作台和 Codex Skill。已有 Accrelith 绑定的笔记仓库就沿用。
+首次安装请在我的文档目录创建名为「Accrelith Vault」的仓库，并用 Obsidian 打开。
+请绑定仓库，启用 Bases，安装并启用 Accrelith 自带的 Obsidian 插件。
+启动本地审阅服务并验证它正在运行。用装好的 Skill 读出 STANDARD-WRITING 的工作要求，
+在 Obsidian 里打开规范总览，再给我一个下次能直接打开总览的链接。
 ```
 
-服务状态应显示 `"running": true`，检索应返回[写作 Standard](council/accrelith/public_standards/STANDARD-WRITING.md) 的标题和全文。Obsidian 总览列出本地规范及其审阅状态。多台电脑同步同一仓库时，在负责处理确认的那台电脑上使用 `--review-host`。
+首次安装如果想用自己已有的 Obsidian 仓库，在最后补一句仓库名即可。Codex 完成后，屏幕上应当已经打开规范总览。新仓库的总览可以是空的，下面就可以试着起草第一条规范。
 
-Windows 需要允许创建目录符号链接。桌面插件通过环境变量 `ACCRELITH_DIRECTORY` 或默认链接 `~/.codex/skills/accrelith` 找到代码。Windows 用户按上述命令把 Skill 装在 `~/.agents/skills` 时，请让 Agent 把当前用户的 `ACCRELITH_DIRECTORY` 设为克隆目录的绝对路径，再重启 Obsidian。
+### 在 Obsidian 里完成第一次审阅
 
-</details>
+在研究项目里新开一个 Codex 对话，告诉它「用 `$accrelith` 管理这个项目」。然后可以试一次实际审阅。
+
+- **审阅一条 Standard。** 告诉 Agent：「请为这个项目起草一条投稿前核对图中坐标轴单位的 Standard，放到 Obsidian 等我审阅。」在命令面板选「打开规范总览」，点进提案，核对适用范围和正文。点「审阅已保存的修改」查看提案。如果要先改措辞，编辑后点「保存工作稿」，也会进入审阅页。同意后，点「确认此版本生效」，再让 Agent 查一遍本项目出图时会用到哪条规范。
+- **给研究方案留意见。** 告诉 Agent：「请把当前研究方案发布到我的 Obsidian 仓库供审阅，把链接给我。」打开 `Protocols/` 下的审阅稿，选中要讨论的原句，点「添加评论」。评论会记录你读的是哪一版。随后可让 Agent 核对意见、在项目里修订原稿，并把新版交给你确认。
 
 ### 在 ChatGPT 中读取 Standard 和 Protocol
 
@@ -55,24 +40,38 @@ Windows 需要允许创建目录符号链接。桌面插件通过环境变量 `A
 
 ### 在第二台电脑上使用同一个笔记仓库
 
-在两台电脑上分别打开「设置 → 同步 → 仓库配置同步」，开启已安装的第三方插件和已启用的第三方插件列表这两项同步。等第一台上传完成、第二台下载完成后，在第二台重启 Obsidian。此前装过旧版 Accrelith 的用户，在第一台电脑更新代码并重新运行插件安装命令，Sync 就会把打包好的插件传过去。负责处理规范确认的电脑还需要安装 Accrelith，并绑定这个仓库作为审阅主机。[Obsidian 同步设置](https://help.obsidian.md/sync/settings)
+如果你已使用 Obsidian Sync，在第二台电脑安装 Obsidian 桌面版。让两台电脑上的 Codex 各自打开同一个同步仓库，开启「已安装的第三方插件」和「已启用的第三方插件列表」两项同步。请 Codex 核对第一台已上传、第二台已下载，然后重新打开第二台的仓库，确认规范总览能打开。旧版安装先在第一台更新插件再同步，规范确认继续由原来的审阅主机处理。[Obsidian 同步设置](https://help.obsidian.md/sync/settings)
 
-### 在 Obsidian 里完成第一次审阅
+<details>
+<summary>给 Codex 的安装参考</summary>
 
-在研究项目里新开一个 Codex 对话，告诉它「用 `$accrelith` 管理这个项目」。然后可以试一次实际审阅。
+检测 Git 和 uv，按需安装。将代码克隆到笔记仓库之外长期保留的文件夹，升级时沿用原来的 Skill 安装位置。首次安装先在 Obsidian 中创建或打开选定的仓库，待仓库设置目录生成后再绑定。从代码仓库根目录运行以下命令，由 Codex 填入笔记仓库的绝对路径。
 
-- **审阅一条 Standard。** 告诉 Agent：「请为这个项目起草一条投稿前核对图中坐标轴单位的 Standard，放到 Obsidian 等我审阅。」在命令面板选「打开规范总览」，点进提案，核对适用范围和正文。点「审阅已保存的修改」查看提案。如果要先改措辞，编辑后点「保存工作稿」，也会进入审阅页。同意后，点「确认此版本生效」，再让 Agent 查一遍本项目出图时会用到哪条规范。
-- **给研究方案留意见。** 告诉 Agent：「请把当前研究方案发布到我的 Obsidian 仓库供审阅，把链接给我。」打开 `Protocols/` 下的审阅稿，选中要讨论的原句，点「添加评论」。评论会记录你读的是哪一版。随后可让 Agent 核对意见、在项目里修订原稿，并把新版交给你确认。
+```sh
+uv run --python 3.12 scripts/install.py --python 3.12 --skill-dir "~/.agents/skills"
+uv run --project council --no-sync accrelith-project standards migrate-vault "VAULT_PATH" --review-host
+uv run --project council --no-sync python scripts/install_obsidian_standards.py "VAULT_PATH"
+uv run --project council --no-sync accrelith --directory . start
+uv run --project council --no-sync accrelith --directory . status
+uv run --project council --no-sync accrelith-project standards refresh-reviews
+uv run --project council --no-sync accrelith-project standards search STANDARD-WRITING
+```
+
+插件安装器会把文件复制到绑定的仓库。接着在该仓库允许第三方插件，启用 `council-standards` 和核心插件 `bases`，执行「打开规范总览」（`council-standards:overview`）。Codex 可使用 Obsidian 桌面界面，也可使用已启用的 CLI。验收时核对总览已打开、服务状态为 `"running": true`，且检索结果含写作规范的完整工作要求。[Obsidian CLI 说明](https://help.obsidian.md/cli)
+
+在负责处理确认的电脑上使用 `--review-host`。Windows 需要允许创建目录符号链接。如果 Skill 装在 `~/.agents/skills`，请将当前用户的 `ACCRELITH_DIRECTORY` 设为代码仓库的绝对路径，再重启 Obsidian，让插件找到本地运行环境。
+
+</details>
 
 ## 一句话敲定正式结果
 
-假设你正在研究种子的发芽率。Codex 已生成了一张候选图，你想先核对分母。
+举一个虚构的社区门诊例子。门诊想知道，10 月至 12 月来诊的 2 型糖尿病成人中，有多少人有当季流感疫苗接种记录。Codex 根据示例数据做了一张图。
 
-> **你**　没有发芽的种子也算进分母了吗？<br>
-> **Codex**　算进去了。这次播种 120 粒，84 粒发芽，图中的 70% 来自这次运行的原始计数。<br>
-> **你**　把这个定为最终结果。
+> **你**　分母是患者人数还是就诊人次？没有接种记录的人算进去了吗？<br>
+> **Codex**　120 名患者每人只算一次。84 人有接种记录，另有 36 人未见记录，也计入了分母。图中有接种记录的比例是 84/120（70%）。<br>
+> **你**　就采用这张标明 84/120 的图，作为正式结果。
 
-Accrelith 更新正式结果索引，保留上一版和本次核对记录。之后写报告时，可以从这张图找到对应的研究方案、分析代码和原始估计。
+Accrelith 会记录你选定的图和生成它的分析。写报告时，可以从图中的 70% 追溯到原来的分子和分母。
 
 ## 一次研究留下什么
 
