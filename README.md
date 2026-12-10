@@ -1,9 +1,68 @@
 <p align="center"><img src="council/accrelith/assets/logo.png" width="88" height="88" alt="Accrelith strata mark"></p>
 <h1 align="center">Accrelith</h1>
-<p align="center"><strong>Start the next study with what this one taught you.</strong></p>
-<p align="center"><a href="README.zh-CN.md">Simplified Chinese</a> · <a href="#get-started">Get started</a> · <a href="skills/accrelith/references/results.md">Formal results</a></p>
+<p align="center"><strong>Stop re-teaching your AI how you do science.</strong></p>
+<p align="center"><a href="README.zh-CN.md">Simplified Chinese</a> · <a href="#get-started">Install with Codex</a></p>
 
-Accrelith is an open-source toolkit for researchers working with Codex. Codex looks up the literature, runs analyses and checks calculations. You confirm the research plan and select the formal results. The project keeps the decisions, results and methods that the next study can use.
+Accrelith is an open-source toolkit for quantitative researchers who work with Codex. It keeps the study design you approved, the methods you want to reuse, the results you chose for the paper, and the reasons behind difficult decisions. Those records live in your project and Obsidian vault, where you can read them yourself and pick up the work in a new chat.
+
+You spend half an hour getting a figure ready for a journal. The axis labels finally fit, the confidence intervals are legible, and the curves are easy to tell apart in grayscale. In the next chat, you have to explain it all again. Other lapses are harder to spot. A sensitivity analysis quietly drops a group of participants. An old figure makes its way into the manuscript. The agent suggests a model you ruled out last week, and the reason you dropped it is buried in the old chat.
+
+A general-purpose prompt can tell an agent to check its work. Knowing what to check takes experience with the study. Who belongs in the denominator? Which comparisons need adjustment? How does your team show uncertainty in a figure? The name Accrelith draws on *accretion* and *monolith*. A method you work out on your first study should still be there for your tenth.
+
+## Four things worth keeping
+
+### Protocol · The study design you approved
+
+The Protocol sets out the study question, eligibility criteria, variable definitions, statistical assumptions and supporting literature in a version you confirm. When you add a sensitivity analysis, Codex can check which assumption should change and which definitions should carry over.
+
+### Standards · Methods you can use again
+
+A Standard turns a method you have refined into instructions another researcher or agent can follow. A figure Standard might specify the units, interval format and checks at final print size. Codex looks up applicable Standards before a task. A project rule stays with its study, while a shared Standard can serve later projects.
+
+### Results · The figure in the paper and the run behind it
+
+Each retained estimate, table or figure is linked to the run that produced it, with its code, data references and validation checks. You review the exact output and decide whether to adopt it as a formal result. Its run and any earlier selection remain traceable.
+
+### Memory · Why the team made a decision
+
+Use Memory for decisions whose rationale would be hard to reconstruct. Record the method you tried, what the evidence showed, and why you set it aside. In a later chat, Codex can recover that reasoning and see what would justify revisiting it.
+
+The Codex skill looks up your Standards and works with the records in your project. The local workbench keeps track of versions and selections. In Obsidian, you can review a Standard before it takes effect or comment on a specific passage in a published Protocol. An optional read-only MCP connection lets ChatGPT search the bound vault and read those notes in full. [Codex skill](skills/accrelith/SKILL.md) · [Workbench](council/README.md) · [MCP setup](mcp/README.md)
+
+## What changes in practice?
+
+| When you need to… | Working from chat history alone | Working with Accrelith |
+| --- | --- | --- |
+| Prepare another figure for submission | Find the last round of layout corrections and paste them into the chat. | Ask Codex to apply your confirmed figure Standard and check the exported figure at publication size. |
+| Add a sensitivity analysis | Reconstruct the original definitions and check whether the new script changed any of them. | Start from the confirmed Protocol edition. Specify the one assumption to vary and keep its output with the new run. |
+| Verify a number during manuscript revision | Choose between several files that all look final. | Trace the figure in the paper back to the estimate, the code that produced it and the checks recorded for that run. |
+| Resume a study in a fresh chat | Explain again why a promising analysis was dropped. | Ask Codex to read the current Protocol and find the decision and its evidence in Memory. |
+
+## Which denominator belongs in a diabetes clinic report?
+
+A fictional community clinic wants to know what proportion of adults with type 2 diabetes seen from October through December had a flu vaccination documented for that season. Some patients attended more than once. Codex prepares a figure from the sample records.
+
+> **You** — Did you count patients or visits? Did people with no vaccination record stay in the denominator?
+>
+> **Codex** — I counted each of the 120 patients once. Of those, 84 had a vaccination recorded. The 36 with no record stayed in the denominator. The figure reports 84/120 (70%) with a documented vaccination.
+>
+> **You** — Use this figure showing 84/120 as the formal result.
+
+The Protocol defines who counts. The selected figure and its run are filed under Results. If the team considered counting visits, Memory can preserve the reason it chose to count patients. Counting visits would give more weight to people who came in more often. A Standard for future coverage reports could ask the author to label the counting unit and show the numerator alongside the denominator. [How formal results are selected](skills/accrelith/references/results.md)
+
+<details>
+<summary>Try it in your own project</summary>
+
+To see the workflow in your own study, start a Codex chat in the project and say **“Use `$accrelith` to manage this project.”** Here are two requests you can try.
+
+- **“Draft a Standard for checking axis units before submission and give me its Obsidian link.”** Review the wording and scope in Obsidian and confirm the version you want Codex to apply.
+- **“Publish the current study Protocol to my vault for comments.”** Open the review copy under `Protocols/`, select a passage and comment on it. The comment stays with the edition you read. Ask Codex to address it and bring the revised edition back for review. [Protocol review](skills/accrelith/references/protocols.md)
+
+</details>
+
+## Who is it for?
+
+Accrelith is for researchers and teams who use Codex regularly for quantitative work in clinical epidemiology, economics, the social sciences, bioinformatics or data science. It is especially useful when a study spans many chats, a colleague needs to reproduce a published number, or you want a plotting or quality-control method developed on one project to become part of how you work on the next.
 
 ## Get started
 
@@ -22,26 +81,6 @@ with the installed skill, open the Standards overview in Obsidian, and give me i
 ```
 
 If you want to use an existing Obsidian vault on a first install, add its name to the request. When Codex finishes, the Standards overview should be open. It can be empty until you propose your first Standard.
-
-### Try a review in Obsidian
-
-Start a new Codex chat in your research project and say **“Use `$accrelith` to manage this project.”** The plugin currently displays its controls in Chinese. The steps below identify them by icon or position.
-
-- **Review a Standard.** “Draft a Standard for this project that asks me to check the units on figure axes before submission. Write the proposal in English and give me its Obsidian link.” Open the proposal and use the checklist icon in the note toolbar to review the changes. To edit the wording, use the sliders icon, change the text and press the highlighted save button. When you agree with the proposed version, press the highlighted confirmation button beneath the changes. Ask the agent which Standard now applies to figures in this project.
-- **Review a Protocol.** “Publish the current study Protocol to my Obsidian vault for comments and give me the link.” Follow the link to the published copy under `Protocols/`. Select the passage you want to discuss, then click the first button next to the edition label above the text. Enter your comment and press the highlighted save button. The comment records the passage and the edition you read. Ask the agent to review your comments, revise the Protocol in the project, and bring the new edition back for confirmation.
-
-### Read Standards and Protocols in ChatGPT
-
-The optional MCP connection gives ChatGPT read-only access to the visible notes and attachments in the bound vault. To set it up, ask your local agent to install the MCP component, check the vault binding, and connect ChatGPT using HTTPS with OAuth or a Secure MCP Tunnel. [MCP setup](mcp/README.md)
-
-- **Read a Standard.** Ask ChatGPT to search `Standards/` for a rule by title, open its full text, and check the effective version against the confirmation record.
-- **Read a Protocol.** Publish the study Protocol to Obsidian first. Ask ChatGPT to open the study's note under `Protocols/`, report the edition and review status printed in the note, and quote its research question. For long notes the connection can read successive pages to the end.
-
-If you already use the `project` HTTPS connection, keep its address. After updating and restarting the MCP service, reconnect the account in ChatGPT, approve `obsidian:read`, then select **Refresh tools** in the plugin settings. The updated tool list contains `list_files`, `search`, `read_file` and `fetch`.
-
-### Use the same vault on a second computer
-
-If you already use Obsidian Sync, install Obsidian Desktop on the second computer. Ask Codex on each computer to open the same synced vault and enable sync for both installed community plugins and the active plugin list. Have Codex verify the upload on the first computer and the download on the second, then reopen the second vault and check that the Accrelith overview opens. For an older installation, have Codex update the plugin on the first computer before syncing. Keep the existing review host for Standard confirmations. [Obsidian Sync settings](https://help.obsidian.md/sync/settings)
 
 <details>
 <summary>Installation reference for Codex</summary>
@@ -64,29 +103,18 @@ Use `--review-host` on the computer that processes confirmations. On Windows, th
 
 </details>
 
-## Select a formal result in conversation
+<details>
+<summary>Use the same vault on a second computer</summary>
 
-A fictional community clinic wants to know what proportion of adults with type 2 diabetes seen from October through December had a flu vaccination documented for that season. Codex prepares a figure from the sample records.
+If you already use Obsidian Sync, install Obsidian Desktop on the second computer. Ask Codex on each computer to open the same synced vault and enable sync for both installed community plugins and the active plugin list. Have Codex verify the upload on the first computer and the download on the second, then reopen the second vault and check that the Accrelith overview opens. For an older installation, have Codex update the plugin on the first computer before syncing. Keep the existing review host for Standard confirmations. [Obsidian Sync settings](https://help.obsidian.md/sync/settings)
 
-> **You** Did you count patients or visits? What happened to people with no vaccination record?<br>
-> **Codex** I counted each of the 120 patients once. Of those, 84 had a vaccination recorded and 36 had no record. The figure shows the proportion with a documented vaccination as 84/120 (70%).<br>
-> **You** Use this figure showing 84/120 as the formal result.
+</details>
 
-Accrelith records the selected figure and the run that produced it. When you write the report, you can trace the percentage back to its numerator and denominator.
+<details>
+<summary>Connect ChatGPT to the vault</summary>
 
-## What a study leaves behind
+Ask Codex to set up the optional MCP connection. To check it, ask ChatGPT to quote a clause from an effective Standard under `Standards/` or give the edition and research question of a published note under `Protocols/`. For an existing `project` HTTPS connection, restart the updated service, reconnect in ChatGPT, approve `obsidian:read` and refresh the tools. The four tools are `list_files`, `search`, `read_file` and `fetch`. [MCP setup](mcp/README.md)
 
-| | What you can find in the project |
-| --- | --- |
-| **Protocol** | The study design and definitions you confirmed, with the literature behind key choices. |
-| **Results** | Estimates, figures, diagnostics and checks from a run, alongside the version you selected. |
-| **Standards** | Working methods and tested checks you can use again. |
-| **Memory** | Lessons worth keeping, approaches you set aside and the reasoning behind important decisions. |
+</details>
 
-Accrelith 1.1.0 creates projects with the `accrelith:v1` marker. Existing OppenCouncil v5 projects keep `oppencouncil:v5` and their original plans, decisions and results. Researchers can explicitly migrate an individual v5 study to the native Protocol/Results workflow. [Upgrade guide](docs/migration.md)
-
-## The name
-
-*Accretion* is how celestial bodies grow by gathering matter. *Lithos* is Greek for stone. The name reflects how individual pieces of work accumulate into a research practice. *Intelligence through accumulation.*
-
-[Workbench](council/README.md) · [MCP setup](mcp/README.md) · [Codex skill](skills/accrelith/SKILL.md) · [MIT license](LICENSE)
+[Upgrade an existing project](docs/migration.md) · [MIT license](LICENSE)
