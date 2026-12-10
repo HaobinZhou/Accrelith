@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "accrelith"
-version = "1.1.0"
+version = "1.1.1"
 description = "Research protocols, formal results, reusable standards and decision memory for work with Codex."
 requires-python = ">=3.10"
 readme = "README.md"

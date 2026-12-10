@@ -1,6 +1,6 @@
 [project]
 name = "accrelith-mcp"
-version = "1.1.0"
+version = "1.1.1"
 description = "Read the bound Obsidian vault through OAuth HTTP or Secure MCP Tunnel"
 readme = "README.md"
 license = "MIT"

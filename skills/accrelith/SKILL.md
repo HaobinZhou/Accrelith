@@ -1,7 +1,7 @@
 ---
 name: accrelith
 metadata:
-  version: "1.1.0"
+  version: "1.1.1"
 description: Use Accrelith before any task in an Accrelith-governed workflow to find applicable Standards. Use it to start or manage research and general projects, retain Decision Memory, review research Protocols and select formal Results.
 ---
 
