@@ -1,9 +1,10 @@
-<p align="center"><img src="council/accrelith/assets/logo.png" width="88" height="88" alt="Accrelith 岩层标志"></p>
-<h1 align="center">Accrelith</h1>
+<h1 align="center"><img src="docs/assets/accrelith.jpg" width="160" height="160" alt="Accrelith"></h1>
 <p align="center"><strong>换个对话，不必从头教 AI 做科研。</strong></p>
 <p align="center"><a href="README.md">English</a> · <a href="#开始使用">交给 Codex 安装</a></p>
 
 Accrelith 是一套开源工具，帮你把用 Codex 做定量研究时积累的经验留下来。你确认过的研究方案、调过多次才满意的出图方法、最终写进论文的结果，以及放弃某条分析路径的理由，都可以保存在自己的项目和 Obsidian 笔记仓库里。换个对话，仍能接着做。换个课题，已经打磨好的方法也用得上。
+
+[![Accrelith 将分散在 AI 对话中的研究方案、可复用的方法、核查过的结果和决策依据保存下来，供以后继续使用。](docs/assets/research-workflow.jpg)](docs/assets/research-workflow.jpg?raw=1)
 
 你可能花了半小时才调好一张投稿图，让坐标轴标签不再挤在一起，置信区间清晰可读，曲线打印成黑白也能分辨。新开一个对话，却得把这些要求从头讲一遍。还有些疏漏更难察觉。补做敏感性分析时，入组口径可能悄悄变了。定稿时也可能误用上一次运行的主图。上周刚排除的模型，这周 AI 又提了一遍，因为当时放弃它的理由只留在旧对话里。
 

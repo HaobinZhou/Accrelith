@@ -10,7 +10,7 @@ The webpage supports reading options, discussing, editing candidate wording and 
 
 ## Layout and visual hierarchy
 
-Use one compact white top bar with the approved multicolor ring/checkmark logo, project/round, navigation toggle, synchronization status, refresh, save-all and a “复制交接说明” action that opens the manual handoff text for copying. Put visible search, two-by-two count filters, optional domain/status filters and issue navigation in the left sidebar. Keep the sidebar itself scrollable independently of the work area. List each grouped question only inside its group’s expandable member list, never again in the flat list. Search/status filtering must include matching members through their group; grouping does not change total question counts. Counts can overlap: a revised question may have a pending candidate and an effective version.
+Use one compact white top bar with the Accrelith mark, project/round, navigation toggle, synchronization status, refresh, save-all and a “复制交接说明” action that opens the manual handoff text for copying. Put visible search, two-by-two count filters, optional domain/status filters and issue navigation in the left sidebar. Keep the sidebar itself scrollable independently of the work area. List each grouped question only inside its group’s expandable member list, never again in the flat list. Search/status filtering must include matching members through their group; grouping does not change total question counts. Counts can overlap: a revised question may have a pending candidate and an effective version.
 
 The center contains question/group context, an actual-record-derived three-step indicator (discussion, candidate review, confirmation), complete option comparison when present, then candidate/formal documents. The right sidebar contains discussion history and an always-available composer. Fix the desktop top bar and discussion header/composer while their content areas scroll. Preserve reading positions during same-item refresh/save; reset on navigation and reveal newly saved messages.
 
@@ -18,7 +18,7 @@ Use the project directory's light workspace and white toolbar, with violet actio
 
 Use a coherent type scale: 28px topic heading (24px on phones), 21px section heading, 19px document/option heading, 15px ordinary body, 14px comparison/discussion and 12–13px metadata. Effective document text is 16.5px with 1.95 line height; candidate text is 15px with 1.9 line height, medium weight (500) and deep ink (#252c38). Candidate code and quotations inherit this weight and color; the unsaved Markdown preview uses the same reading treatment. Use local font stacks with PingFang/system sans-serif for UI and Songti/STSong/SimSun for formal Chinese. No network font dependency is required. Keep the actor on the left with a compact avatar and time on the right; discussion body aligns beneath the actor name. Separate discussion messages with space, not document frames.
 
-The directory, sign-in page and workbench serve the same Accrelith mark from `council/accrelith/assets/logo.png`. The layered stone forms an A in teal, limestone and copper.
+The directory, sign-in page and workbench serve the same Accrelith mark from `council/accrelith/assets/logo.png`. Turquoise, white and blue layers form an A on a dark background.
 
 ### Responsive behavior
 

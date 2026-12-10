@@ -1,9 +1,10 @@
-<p align="center"><img src="council/accrelith/assets/logo.png" width="88" height="88" alt="Accrelith strata mark"></p>
-<h1 align="center">Accrelith</h1>
+<h1 align="center"><img src="docs/assets/accrelith.jpg" width="160" height="160" alt="Accrelith"></h1>
 <p align="center"><strong>Stop re-teaching your AI how you do science.</strong></p>
 <p align="center"><a href="README.zh-CN.md">Simplified Chinese</a> · <a href="#get-started">Install with Codex</a></p>
 
 Accrelith is an open-source toolkit for quantitative researchers who work with Codex. It keeps the study design you approved, the methods you want to reuse, the results you chose for the paper, and the reasons behind difficult decisions. Those records live in your project and Obsidian vault, where you can read them yourself and pick up the work in a new chat.
+
+[![Accrelith carries study designs, reusable methods, verified results and decision records from one AI conversation to the next.](docs/assets/research-workflow.jpg)](docs/assets/research-workflow.jpg?raw=1)
 
 You spend half an hour getting a figure ready for a journal. The axis labels finally fit, the confidence intervals are legible, and the curves are easy to tell apart in grayscale. In the next chat, you have to explain it all again. Other lapses are harder to spot. A sensitivity analysis quietly drops a group of participants. An old figure makes its way into the manuscript. The agent suggests a model you ruled out last week, and the reason you dropped it is buried in the old chat.
 
