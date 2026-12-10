@@ -22,7 +22,7 @@ A Standard turns a method you have refined into instructions another researcher 
 
 ### Results · The figure in the paper and the run behind it
 
-Each retained estimate, table or figure is linked to the run that produced it, with its code, data references and validation checks. You review the exact output and decide whether to adopt it as a formal result. Its run and any earlier selection remain traceable.
+Each retained estimate, table or figure is linked to the run that produced it, with its code, data references and validation checks. You review the exact output and decide whether to adopt it as a formal result. Its run and any earlier selection remain traceable. [How formal results are selected](skills/accrelith/references/results.md)
 
 ### Memory · Why the team made a decision
 
@@ -39,17 +39,45 @@ The Codex skill looks up your Standards and works with the records in your proje
 | Verify a number during manuscript revision | Choose between several files that all look final. | Trace the figure in the paper back to the estimate, the code that produced it and the checks recorded for that run. |
 | Resume a study in a fresh chat | Explain again why a promising analysis was dropped. | Ask Codex to read the current Protocol and find the decision and its evidence in Memory. |
 
-## Which denominator belongs in a diabetes clinic report?
+## “Same as last time.” Two very different Friday afternoons
 
-A fictional community clinic wants to know what proportion of adults with type 2 diabetes seen from October through December had a flu vaccination documented for that season. Some patients attended more than once. Codex prepares a figure from the sample records.
+[![A researcher keeps correcting the follow-up dates before Friday’s meeting. With a confirmed Standard, Codex delivers the HbA1c figure and its audit table on the first try.](docs/assets/friday-afternoon.en.png)](docs/assets/friday-afternoon.en.png?raw=1)
 
-> **You** — Did you count patients or visits? Did people with no vaccination record stay in the denominator?
+It’s 4:30 on Friday afternoon. You’re putting together the slides for the diabetes clinic’s team meeting. Last quarter’s figure showed how HbA1c changed from baseline to three months. It took you and Codex three rounds of revisions to get it right. This quarter’s data just came in. You open a new chat. Both versions of the story use the same fictional data.
+
+### Without Accrelith
+
+> **You** — Update the diabetes clinic’s three-month HbA1c figure for this quarter. Make it just like the one we used at the last meeting.
 >
-> **Codex** — I counted each of the 120 patients once. Of those, 84 had a vaccination recorded. The 36 with no record stayed in the denominator. The figure reports 84/120 (70%) with a documented vaccination.
+> **Codex** — Done. Mean HbA1c fell from 8.4% at baseline to 7.5% at three months, a drop of 0.9 percentage points.
 >
-> **You** — Use this figure showing 84/120 as the formal result.
+> **You** — Hang on. Are those the same people on both sides of the chart?
+>
+> **Codex** — On the left, I averaged the baseline values for 120 patients. On the right, I averaged 106 follow-up test results. Some patients had two tests.
+>
+> **You** — So anyone who came back twice got counted twice. Pick one test per person and redraw it using those same patients’ baseline values.
+>
+> **Codex** — Updated. I used the last test for each of the 84 patients who came back.
+>
+> **You** — Oh, for f— We went through this last month. If someone came in on day 89 and day 104, why did you pick day 104 *again*? And how would anyone looking at this chart know we started with 120 people?
 
-The Protocol defines who counts. The selected figure and its run are filed under Results. If the team considered counting visits, Memory can preserve the reason it chose to count patients. Counting visits would give more weight to people who came in more often. A Standard for future coverage reports could ask the author to label the counting unit and show the numerator alongside the denominator. [How formal results are selected](skills/accrelith/references/results.md)
+You’re two drafts in, and you still have to dig through last quarter’s chat to find the rule for choosing a test, the caption and the table you used to check the figure.
+
+### With Accrelith
+
+Last quarter, once the figure was right, you asked Codex to turn those three rounds of corrections into a project Standard. You reviewed and approved **Diabetes Clinic Quarterly Follow-up**. Here’s an excerpt.
+
+> Use the visit window defined in the project Protocol. If a patient has several tests in the three-month window, select the one closest to day 90. Break ties by choosing the earlier test. Plot the same patients at both time points. Calculate each patient’s change before averaging the changes. In the caption, report how many patients had baseline measurements, how many had paired measurements and how many missed follow-up. Keep an audit table with the figure showing which test was selected for each patient.
+
+Now it’s Friday again. You open a fresh chat.
+
+> **You** — Update the diabetes clinic’s three-month HbA1c figure for this quarter. Make it just like the one we used at the last meeting.
+>
+> **Codex** — The figure and audit table are ready. I used your approved *Diabetes Clinic Quarterly Follow-up* Standard to handle repeat tests. For the patient who came in on days 89 and 104, I used day 89. Here’s the caption.
+>
+> **“Of the 120 patients with baseline measurements this quarter, 84 had a test in the three-month window and 36 had no follow-up measurement in that window. Among the 84 patients with paired measurements, mean HbA1c fell from 8.2% to 7.6%, a decrease of 0.6 percentage points.”**
+>
+> **You** — Yes, that’s the one. Put it in Friday’s slides.
 
 <details>
 <summary>Try it in your own project</summary>
