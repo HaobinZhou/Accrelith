@@ -450,6 +450,7 @@ var require_protocol_annotations = __commonJS({
   "council-standards/protocol-annotations.cjs"(exports2, module2) {
     var compact = (text) => text.replace(/\s/g, "");
     var headers = "h1,h2,h3,h4,h5,h6";
+    var svgNamespace = "http://www.w3.org/2000/svg";
     function passageIndex(article, originalRows) {
       const pending = [article];
       const parts = [];
@@ -628,8 +629,8 @@ var require_protocol_annotations = __commonJS({
             if (!threads.length) continue;
             const a = offsets[from - start], b = offsets[to - start - 1] + 1;
             fragment.append(node.data.slice(raw, a));
-            const mark = node.ownerDocument.createElement("span");
-            mark.className = "council-comment-anchor";
+            const mark = node.parentElement.namespaceURI === svgNamespace ? node.ownerDocument.createElementNS(svgNamespace, "tspan") : node.ownerDocument.createElement("span");
+            mark.setAttribute("class", "council-comment-anchor");
             mark.textContent = node.data.slice(a, b);
             mark.setAttribute("role", "button");
             mark.setAttribute("aria-haspopup", "dialog");

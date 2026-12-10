@@ -2,6 +2,7 @@
 // Whitespace inserted by the renderer or by copying a selection is not part of an anchor offset.
 const compact = text => text.replace(/\s/g, "");
 const headers = "h1,h2,h3,h4,h5,h6";
+const svgNamespace = "http://www.w3.org/2000/svg";
 
 function passageIndex(article, originalRows) {
     const pending = [article];
@@ -179,8 +180,11 @@ class ProtocolAnnotations {
                 if (!threads.length) continue;
                 const a = offsets[from-start], b = offsets[to-start-1]+1;
                 fragment.append(node.data.slice(raw, a));
-                const mark = node.ownerDocument.createElement("span");
-                mark.className = "council-comment-anchor";
+                // SVG text ignores HTML spans. Mermaid can also use HTML labels inside foreignObject.
+                const mark = node.parentElement.namespaceURI === svgNamespace
+                    ? node.ownerDocument.createElementNS(svgNamespace, "tspan")
+                    : node.ownerDocument.createElement("span");
+                mark.setAttribute("class", "council-comment-anchor");
                 mark.textContent = node.data.slice(a, b);
                 mark.setAttribute("role", "button");
                 mark.setAttribute("aria-haspopup", "dialog");

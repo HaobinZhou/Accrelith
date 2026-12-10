@@ -31,7 +31,8 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
             "\n**补充说明**采用旧方法。[^basis]\n" +
             "\n观察频率保持不变。\n\n按月复查。[^retired]\n\n记录单位相同。\n\n模型按月估计。\n" +
             "\n| 方案 | 次数 |\n| --- | --- |\n| 甲组 | 12 |\n| 乙组 | 24 |\n" +
-            "\n## 数据来源\n\n数据平台自行维护。\n\n重复定位。重复**定位**。\n" + removedSection +
+            "\n## 数据来源\n\n数据平台自行维护。\n\n重复定位。重复**定位**。\n" +
+            '\n~~~mermaid\nflowchart TD\nA["核查原文<br/>保留出处"] --> B["完成"]\n~~~\n' + removedSection +
             "\n## 文献\n\n[^basis]: 第一稿出处。[文章](https://example.org/old)\n[^retired]: 旧版来源。\n";
         const selected = "各观察月分别入组。";
         const click = (root, action) => {
@@ -67,8 +68,33 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
             const checkBox = leaf.view.contentEl.querySelector("article input[type=checkbox]");
             const locked = !checkBox || checkBox.disabled;
             const selectedRange = document.createRange();
-            selectedRange.selectNodeContents(article);
             const selection = document.getSelection();
+            const label = await wait(() => [...leaf.view.contentEl.querySelectorAll(".mermaid svg text")]
+                .find(el => el.textContent.includes("核查原文")), "multiline Mermaid label");
+            const chars = label.getNumberOfChars();
+            const width = label.getComputedTextLength();
+            selectedRange.selectNodeContents(label);
+            selection.removeAllRanges();
+            selection.addRange(selectedRange);
+            const {annotations, annotationTools, tableTools} = leaf.view;
+            const anchor = annotationTools.selectedPassage(annotations.article, tableTools.originalRows);
+            if (anchor.quote?.replace(/\s/g, "") !== "核查原文保留出处" || !chars || !width)
+                throw Error("Mermaid label was not selectable");
+            selection.removeAllRanges();
+            const thread = {id:"diagram", properties:anchor};
+            for (const threads of [[thread], [thread], []]) {
+                annotations.update(threads, popup => popup.setText("核对图中文字"));
+                const mark = label.querySelector(".council-comment-anchor");
+                if (!!mark !== !!threads.length || label.getNumberOfChars() !== chars ||
+                    Math.abs(label.getComputedTextLength() - width) > 0.1)
+                    throw Error("Adding, refreshing or clearing a comment changed the rendered Mermaid text");
+                if (mark) {
+                    mark.dispatchEvent(new MouseEvent("click", {bubbles:true}));
+                    if (!annotations.popup.matches(":popover-open")) throw Error("Missing diagram comment");
+                    annotations.popup.hidePopover();
+                }
+            }
+            selectedRange.selectNodeContents(article);
             selection.removeAllRanges();
             selection.addRange(selectedRange);
             click(leaf.view.contentEl, "add-comment");
