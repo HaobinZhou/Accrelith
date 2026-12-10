@@ -2,13 +2,17 @@
 <p align="center"><strong>Stop re-teaching your AI how you do science.</strong></p>
 <p align="center"><a href="README.zh-CN.md">Simplified Chinese</a> · <a href="#get-started">Install with Codex</a></p>
 
-Accrelith is an open-source toolkit for quantitative researchers who work with Codex. It keeps the study design you approved, the methods you want to reuse, the results you chose for the paper, and the reasons behind difficult decisions. Those records live in your project and Obsidian vault, where you can read them yourself and pick up the work in a new chat.
+**Accrelith is an open-source research workflow system that helps you build on everything you and your AI learn from one study to the next.**
+
+The methods you refine together, the study designs you approve, the figures you painstakingly perfect, the results you verify, and the lessons you learn the hard way are all worth keeping.
+
+Accrelith brings Codex, Obsidian, and a local workbench together to turn knowledge scattered across conversations into lasting, traceable research assets under your control. Over time, your AI becomes increasingly familiar with how you do science.
 
 [![Accrelith carries study designs, reusable methods, verified results and decision records from one AI conversation to the next.](docs/assets/research-workflow.jpg)](docs/assets/research-workflow.jpg?raw=1)
 
-You spend half an hour getting a figure ready for a journal. The axis labels finally fit, the confidence intervals are legible, and the curves are easy to tell apart in grayscale. In the next chat, you have to explain it all again. Other lapses are harder to spot. A sensitivity analysis quietly drops a group of participants. An old figure makes its way into the manuscript. The agent suggests a model you ruled out last week, and the reason you dropped it is buried in the old chat.
+You spent half an hour getting your AI to separate a paper’s reported findings from your own interpretation and cite the page for each finding. You open a new chat to read the next paper and have to explain it all again.
 
-A general-purpose prompt can tell an agent to check its work. Knowing what to check takes experience with the study. Who belongs in the denominator? Which comparisons need adjustment? How does your team show uncertainty in a figure? The name Accrelith draws on *accretion* and *monolith*. A method you work out on your first study should still be there for your tenth.
+Ask Codex to turn that way of reading a paper into a shared Standard, then review and approve it in Obsidian. The next time you read a paper, Codex looks up the applicable Standards, even if you’ve moved on to another project. The name Accrelith draws on *accretion* and *monolith*. A method you work out on your first study should still be there for your tenth.
 
 ## Four things worth keeping
 
@@ -34,10 +38,14 @@ The Codex skill looks up your Standards and works with the records in your proje
 
 | When you need to… | Working from chat history alone | Working with Accrelith |
 | --- | --- | --- |
-| Prepare another figure for submission | Find the last round of layout corrections and paste them into the chat. | Ask Codex to apply your confirmed figure Standard and check the exported figure at publication size. |
-| Add a sensitivity analysis | Reconstruct the original definitions and check whether the new script changed any of them. | Start from the confirmed Protocol edition. Specify the one assumption to vary and keep its output with the new run. |
-| Verify a number during manuscript revision | Choose between several files that all look final. | Trace the figure in the paper back to the estimate, the code that produced it and the checks recorded for that run. |
-| Resume a study in a fresh chat | Explain again why a promising analysis was dropped. | Ask Codex to read the current Protocol and find the decision and its evidence in Memory. |
+| Review the literature | Remind the AI to cite its sources for every new paper. | Apply your reading Standard to record each finding with its page number and keep your interpretation separate. |
+| Design an experiment | Try to remember why you ruled out a particular control group. | Look up the evidence and decision in Memory and see whether the conditions have changed. |
+| Write code | Explain your directory structure, naming conventions and tests at the start of every project. | Ask Codex to apply your shared coding Standards to the new project. |
+| Add a sensitivity analysis | Reconstruct the original definitions and check whether the new script changed any of them. | Start from the approved Protocol and specify the one assumption to vary. |
+| Prepare a figure for submission | Dig up the last round of corrections to fonts, colors and legend placement. | Apply your figure Standard and check the exported figure at publication size. |
+| Draft a paper | Keep toning down passages that present speculation as fact. | Use your writing Standard to distinguish observations from possible explanations and check the evidence for each claim. |
+| Verify a number during revision | Choose between several files that all look final. | Trace the selected result to the original estimate, code and checks. |
+| Resume a study in a fresh chat | Recap the changes you agreed on in the last conversation. | Ask Codex to read the current Protocol and find the reasons for key revisions in Memory. |
 
 ## “Same as last time.” Two very different Friday afternoons
 
@@ -89,9 +97,13 @@ To see the workflow in your own study, start a Codex chat in the project and say
 
 </details>
 
-## Who is it for?
+## Who is Accrelith for?
 
-Accrelith is for researchers and teams who use Codex regularly for quantitative work in clinical epidemiology, economics, the social sciences, bioinformatics or data science. It is especially useful when a study spans many chats, a colleague needs to reproduce a published number, or you want a plotting or quality-control method developed on one project to become part of how you work on the next.
+- **Researchers who work with AI every day.** Whether you are reviewing literature, designing experiments, writing code, analyzing data, preparing figures, or drafting manuscripts, you want your AI to understand how you work.
+- **Individuals and teams who value rigor and reproducibility.** You want a clear record of your study designs, analytical choices, key decisions, and final results.
+- **Researchers building a workflow of their own.** You refine your methods through practice and want the experience gained in one study to benefit every study that follows.
+
+Whatever your field, Accrelith is for anyone who wants their AI to remember how they do science.
 
 ## Get started
 
