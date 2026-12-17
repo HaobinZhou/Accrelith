@@ -160,3 +160,31 @@ tr.council-table-filtered, .council-table-status[hidden] { display: none !import
     margin: .6em 0; padding-left: .75em; border-left: 2px solid var(--blockquote-border-color);
     color: var(--text-muted);
 }
+
+/* A temporary discussion has one current text and a single conversation across edits. */
+.council-discussions { overflow-y: auto; padding: clamp(1em, 5vw, 4em); }
+.council-discussion-index { max-width: 48rem; margin: 0 auto; container-type: inline-size; }
+.council-discussion-index .markdown-rendered p { color: var(--text-muted); line-height: 1.65; }
+.council-discussion-index input[type=search] { flex: 1; min-width: 10rem; }
+.council-discussion-list { margin-block-start: 1.25rem; }
+.council-discussion-row {
+    display: grid; grid-template-columns: minmax(5rem, 1fr) minmax(8rem, 3fr) auto; align-items: baseline;
+    gap: .45rem 1rem; border-top: 1px solid var(--background-modifier-border); padding: .95rem 0;
+}
+.council-discussion-row small { color: var(--text-muted); overflow-wrap: anywhere; }
+.council-discussion-row button {
+    justify-self: start; text-align: start; white-space: normal; overflow-wrap: anywhere; height: auto;
+    background: transparent; padding: 0; box-shadow: none; font-size: 1em; font-weight: var(--font-semibold);
+    color: var(--text-accent); cursor: pointer;
+}
+.council-discussion-row button:hover { text-decoration: underline; }
+@container (max-width: 38rem) { .council-discussion-row { grid-template-columns: 1fr; } }
+.council-discussion-controls select { width: 8.5rem; }
+.council-discussion-controls { gap: .4rem; }
+.modal.council-draft-modal { width: min(48rem, 94vw); }
+.council-draft-modal textarea { height: 42vh; font-family: var(--font-monospace); }
+.council-section-heading button[aria-pressed=true] { color: var(--text-accent); }
+.council-protocol-comment [data-council-action=locate-comment] { margin-inline-start: .7rem; }
+.council-protocol-comment > .council-status { display: block; margin: .25em 0; }
+.council-protocol-controls [data-council-action=discard-discussion] { color: var(--text-muted); box-shadow: none; }
+.council-protocol-controls [data-council-action=discard-discussion]:hover { color: var(--text-error); }

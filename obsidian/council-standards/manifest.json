@@ -1,7 +1,7 @@
 {
   "id": "council-standards",
   "name": "Accrelith 规范",
-  "description": "按领域管理 Accrelith 工作规范，阅读科研方案并对所读版本添加评论。",
+  "description": "管理工作规范，审阅科研方案，在讨论区逐段点评和修改临时讨论稿。",
   "author": "Accrelith",
   "version": "1.1.1",
   "minAppVersion": "1.9.0",

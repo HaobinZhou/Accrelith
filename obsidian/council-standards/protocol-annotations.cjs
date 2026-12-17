@@ -28,14 +28,14 @@ function passageIndex(article, originalRows) {
     return {text, parts};
 }
 
-function selectedPassage(article, originalRows) {
+function selectedPassage(article, originalRows, whole = "整篇方案") {
     const selection = article.ownerDocument.getSelection();
     if (!selection?.rangeCount || selection.isCollapsed) return {};
     const range = selection.getRangeAt(0);
     if (!article.contains(range.commonAncestorContainer)) return {};
-    const {parts} = passageIndex(article, originalRows);
+    const index = passageIndex(article, originalRows);
     const pieces = [];
-    for (const part of parts) {
+    for (const part of index.parts) {
         const {node} = part;
         if (!range.intersectsNode(node) || node.parentElement.closest(".council-table-filtered")) continue;
         const from = range.startContainer === node ? range.startOffset : 0;
@@ -55,22 +55,27 @@ function selectedPassage(article, originalRows) {
     }
     if (!ranges.length) return {};
     const rendered = selection.toString().trim(), joined = pieces.map(p => p.piece).join("").trim();
-    return {section:pieces[0].heading?.textContent || "整篇方案", quote_start:ranges[0][0],
+    const anchor = {section:pieces[0].heading?.textContent || whole, quote_start:ranges[0][0],
         quote:compact(rendered) === compact(joined) ? rendered : joined,
         ...(ranges.length > 1 ? {quote_ranges:ranges} : {})};
+    if (whole === "整篇讨论" && !locate(index, anchor, true)) anchor.quote_ambiguous = true;
+    return anchor;
 }
 
-function locate(index, props) {
+function locate(index, props, earlierDraft = false) {
+    // Offsets only identify the exact draft read, never a later use of the same words.
+    if (earlierDraft && (props.quote_ranges || props.quote_ambiguous)) return null;
+    const whole = props.section === "整篇方案" || props.section === "整篇讨论";
     const quote = compact(props.quote || "");
     if (!quote) {
-        if (props.section === "整篇方案") return null;
+        if (whole) return null;
         const title = index.parts.filter(p => p.title && p.title.textContent === props.section);
         if (!title.length || title[0].title !== title.at(-1).title) return null;
         return {start:title[0].start, end:title.at(-1).end};
     }
-    const inSection = start => props.section === "整篇方案" ||
+    const inSection = start => whole ||
         index.parts.find(p => p.end > start)?.heading?.textContent === props.section;
-    const offset = props.quote_start;
+    const offset = earlierDraft ? null : props.quote_start;
     if (Number.isSafeInteger(offset) && offset >= 0 && index.text.startsWith(quote, offset) && inSection(offset))
         return {start:offset, end:offset + quote.length};
     // Older notes have only a section and quote. Mark a passage only if it can be identified.
@@ -135,8 +140,9 @@ class ProtocolAnnotations {
         popup.style.top = top + "px";
         if (event?.type === "keydown") close.focus({preventScroll:true});
     }
-    update(roots, render) {
+    update(roots, render, draftHash = null) {
         const {article, popup} = this;
+        this.marks = new Map();
         this.render = render;
         const openIds = popup.matches(":popover-open") ? this.openIds : null;
         clearTimeout(this.timer);
@@ -149,14 +155,15 @@ class ProtocolAnnotations {
         const index = passageIndex(article, this.originalRows);
         const ranges = [];
         for (const root of roots) {
-            const pieces = root.properties.quote_ranges;
+            const earlier = draftHash !== null && root.properties.content_sha256 !== draftHash;
+            const pieces = !earlier && root.properties.quote_ranges;
             if (Array.isArray(pieces) && pieces.length && pieces.every(p => Array.isArray(p) && p.length === 2 &&
                 p.every(Number.isSafeInteger) && p[0] >= 0 && p[0] < p[1] && p[1] <= index.text.length) &&
                 pieces.map(([a,b]) => index.text.slice(a,b)).join("") === compact(root.properties.quote || "")) {
                 for (const [start,end] of pieces) ranges.push({start, end, root});
                 continue;
             }
-            const range = locate(index, root.properties);
+            const range = locate(index, root.properties, earlier);
             if (range) ranges.push({...range, root});
         }
         const focusable = new Set();
@@ -185,6 +192,7 @@ class ProtocolAnnotations {
                     ? node.ownerDocument.createElementNS(svgNamespace, "tspan")
                     : node.ownerDocument.createElement("span");
                 mark.setAttribute("class", "council-comment-anchor");
+                for (const thread of threads) if (!this.marks.has(thread.id)) this.marks.set(thread.id, mark);
                 mark.textContent = node.data.slice(a, b);
                 mark.setAttribute("role", "button");
                 mark.setAttribute("aria-haspopup", "dialog");
@@ -217,4 +225,4 @@ class ProtocolAnnotations {
     }
 }
 
-module.exports = {ProtocolAnnotations, selectedPassage};
+module.exports = {ProtocolAnnotations, selectedPassage, locate};

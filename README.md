@@ -34,6 +34,14 @@ Use Memory for decisions whose rationale would be hard to reconstruct. Record th
 
 The Codex skill looks up your Standards and works with the records in your project. The local workbench keeps track of versions and selections. In Obsidian, you can review a Standard before it takes effect or comment on a specific passage in a published Protocol. An optional read-only MCP connection lets ChatGPT search the bound vault and read those notes in full. [Codex skill](skills/accrelith/SKILL.md) · [Workbench](council/README.md) · [MCP setup](mcp/README.md)
 
+## Work through a decision one section at a time
+
+Ask Codex to **“Put these options in an Obsidian discussion draft, with one question per section.”** Open the link and comment on a sentence or a whole section. Mark each section as read at your own pace. Resume at the first unread or revised section.
+
+Ask Codex to reply under each comment or revise the draft in place. The link stays the same. The discussion keeps the current text, previous quotes and their conversations. Take agreed changes through the project's usual review process. When you are done, confirm **丢弃** to move the topic and its messages to the vault trash.
+
+Use the speech bubbles in Obsidian’s ribbon or run **打开讨论区** to find or start a discussion. [Discussion guide](skills/accrelith/references/discussions.md)
+
 ## What changes in practice?
 
 | When you need to… | Working from chat history alone | Working with Accrelith |

@@ -1,11 +1,13 @@
 const { Plugin, Modal, Notice, MarkdownView, FileView, Component, MarkdownRenderer,
-    getFrontMatterInfo, parseYaml, stringifyYaml, TFolder, MarkdownRenderChild, setIcon } = require("obsidian");
+    stringifyYaml, MarkdownRenderChild, setIcon } = require("obsidian");
 const { spawn } = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const net = require("net");
 const crypto = require("crypto");
 const path = require("path");
+const {button, field, readReviewNote, ensureFolder} = require("./controls.cjs");
+const discussions = require("./discussions.cjs");
 const historyTools = require("./protocol-history.cjs");
 const annotationTools = require("./protocol-annotations.cjs");
 const tableTools = require("./reading-tables.cjs");
@@ -70,28 +72,6 @@ function runLocal(app, request) {
     });
 }
 
-function button(parent, label, action, handler, cls) {
-    const el = parent.createEl("button", {text: label, cls, attr: {"data-council-action": action, type: "button"}});
-    el.onclick = async () => {
-        el.disabled = true;
-        try { await handler(); } catch (error) { new Notice(error.message, 9000); }
-        finally { el.disabled = false; }
-    };
-    return el;
-}
-function field(parent, label, name, value = "", options = {}) {
-    const wrap = parent.createEl("label", {cls:"council-field"});
-    wrap.createEl("span", {text:label});
-    const input = wrap.createEl(options.choices ? "select" : options.multiline ? "textarea" : "input",
-        {attr: {"data-council-field": name}});
-    if (options.choices) {
-        for (const [id, text] of Object.entries(options.choices)) input.createEl("option", {text, attr:{value:id}});
-    }
-    if (options.placeholder) input.placeholder = options.placeholder;
-    if (options.multiline) input.rows = options.multiline;
-    input.value = value || "";
-    return input;
-}
 class StandardForm {
     constructor(plugin, contentEl, status, navigate, onDirty) {
         this.plugin = plugin;
@@ -266,39 +246,32 @@ function isProtocol(filePath) {
         filePath.endsWith(".md");
 }
 
-function readReviewNote(source) {
-    const info = getFrontMatterInfo(source);
-    return {properties: info.exists ? parseYaml(info.frontmatter) || {} : {}, body: source.slice(info.contentStart)};
-}
-
-function checkCommentFile(vault, protocolId, note) {
-    const expected = PROTOCOL_COMMENTS + "/" + protocolId + "/" + note.id + ".md";
+function checkCommentFile(vault, commentsPath, note) {
+    const expected = commentsPath + "/" + note.id + ".md";
     if (note.file.path !== expected || vault.getAbstractFileByPath(expected) !== note.file)
         throw Error("这条评论已移动或删除，请重新选择。");
 }
 
-async function saveProtocolComment(vault, reviewed, anchor, comment, parent) {
-    const folder = PROTOCOL_COMMENTS + "/" + reviewed.id;
-    if (parent) checkCommentFile(vault, reviewed.id, parent);
-    let partial = "";
-    for (const segment of folder.split("/")) {
-        partial = partial ? partial + "/" + segment : segment;
-        if (!(vault.getAbstractFileByPath(partial) instanceof TFolder)) {
-            try { await vault.createFolder(partial); }
-            catch (error) { if (!(vault.getAbstractFileByPath(partial) instanceof TFolder)) throw error; }
-        }
-    }
+async function saveReviewComment(vault, reviewed, anchor, comment, parent) {
+    const folder = reviewed.commentsPath;
+    if (reviewed.discussion) await discussions.checkDraft(vault, reviewed);
+    if (parent) checkCommentFile(vault, folder, parent);
+    await ensureFolder(vault, folder);
     const created = new Date().toISOString();
-    const metadata = {council_protocol: reviewed.id, protocol_edition: reviewed.edition,
-        content_sha256: reviewed.hash, created, section:anchor.section, quote:anchor.quote, author:"researcher"};
+    const identity = reviewed.discussion ? {council_discussion:reviewed.id} :
+        {council_protocol:reviewed.id, protocol_edition:reviewed.edition};
+    const metadata = {...identity, content_sha256:reviewed.hash, created,
+        section:anchor.section, quote:anchor.quote, author:"researcher"};
     if (Number.isSafeInteger(anchor.quote_start)) metadata.quote_start = anchor.quote_start;
     if (anchor.quote_ranges) metadata.quote_ranges = anchor.quote_ranges;
+    if (anchor.quote_ambiguous) metadata.quote_ambiguous = true;
     if (parent) metadata.reply_to = parent.id;
-    await vault.create(folder + "/" + created.replace(/[:.]/g, "-") + "-" + crypto.randomUUID() + ".md",
-        "---\n" + stringifyYaml(metadata).trimEnd() + "\n---\n\n" + comment + "\n");
+    const raw = "---\n" + stringifyYaml(metadata).trimEnd() + "\n---\n\n" + comment + "\n";
+    if (Buffer.byteLength(raw) > 2 * 1024 * 1024) throw Error("评论和引文超过 2 MB，请缩短后重试。");
+    await vault.create(folder + "/" + created.replace(/[:.]/g, "-") + "-" + crypto.randomUUID() + ".md", raw);
 }
 
-class ProtocolCommentModal extends Modal {
+class ReviewCommentModal extends Modal {
     constructor(view, reviewed, headings, anchor, parent = null) {
         super(view.app);
         this.reviewed = reviewed;
@@ -314,7 +287,7 @@ class ProtocolCommentModal extends Modal {
         if (this.parent) {
             this.contentEl.createEl("blockquote", {cls:"council-value", text:this.parent.body.trim()});
         } else {
-            const choices = Object.fromEntries(["整篇方案", ...this.headings].map(item => [item, item]));
+            const choices = Object.fromEntries([this.reviewed.whole, ...this.headings].map(item => [item, item]));
             scope = field(this.contentEl, "评论位置", "section", section, {choices});
             if (quote) {
                 scope.disabled = true;
@@ -327,9 +300,9 @@ class ProtocolCommentModal extends Modal {
             const message = input.value.trim();
             if (!message) return;
             const anchor = {...this.anchor, section:scope?.value ?? section};
-            await saveProtocolComment(this.app.vault, this.reviewed, anchor, message, this.parent);
+            await saveReviewComment(this.app.vault, this.reviewed, anchor, message, this.parent);
             this.close();
-            new Notice(this.parent ? "回复已保存" : "评论已保存至所读版本");
+            new Notice(this.parent ? "回复已保存" : this.reviewed.discussion ? "评论已保存" : "评论已保存至所读版本");
         }, "mod-cta");
         save.disabled = true;
         input.addEventListener("input", () => { save.disabled = !input.value.trim(); });
@@ -340,9 +313,9 @@ class ProtocolCommentModal extends Modal {
 }
 
 class DeleteCommentModal extends Modal {
-    constructor(app, protocolId, note) {
+    constructor(app, commentsPath, note) {
         super(app);
-        this.protocolId = protocolId;
+        this.commentsPath = commentsPath;
         this.note = note;
     }
     onOpen() {
@@ -353,7 +326,7 @@ class DeleteCommentModal extends Modal {
         const cancel = button(actions, "取消", "cancel-delete-comment", () => this.close());
         button(actions, "确认删除", "confirm-delete-comment", async () => {
             const vault = this.app.vault;
-            checkCommentFile(vault, this.protocolId, this.note);
+            checkCommentFile(vault, this.commentsPath, this.note);
             await vault.trash(this.note.file, false);
             this.close();
             new Notice("评论已移入当前库的回收站");
@@ -512,7 +485,7 @@ class SectionHistoryModal extends Modal {
     }
 }
 
-class ProtocolReviewView extends FileView {
+class ReviewView extends FileView {
     constructor(leaf, historyTools, annotationTools, tableTools) {
         super(leaf);
         this.historyTools = historyTools;
@@ -540,7 +513,7 @@ class ProtocolReviewView extends FileView {
         if (this.reviewed && filePath.startsWith(PROTOCOL_HISTORY + "/" + this.reviewed.id + "/"))
             this.historyTask = null;
         if (filePath === this.file?.path) void this.display(this.file);
-        else if (this.reviewed && filePath.startsWith(PROTOCOL_COMMENTS + "/" + this.reviewed.id + "/"))
+        else if (this.reviewed && filePath.startsWith(this.reviewed.commentsPath + "/"))
             void this.loadComments();
     }
     async onLoadFile(file) { await this.display(file); }
@@ -559,36 +532,60 @@ class ProtocolReviewView extends FileView {
             const source = await this.app.vault.read(file);
             if (this.renderTicket !== ticket) return;
             const {properties, body} = readReviewNote(source);
-            const id = properties.council_protocol, edition = properties.protocol_edition;
-            if (typeof id !== "string" || !/^[a-z0-9][a-z0-9_-]{0,95}$/.test(id) ||
+            const discussion = discussions.topic(file.path);
+            const id = discussion ? properties.council_discussion : properties.council_protocol;
+            const edition = discussion ? "讨论稿 · " + discussion.title : properties.protocol_edition;
+            if (discussion) {
+                if (typeof id !== "string" || !/^d-[0-9a-f]{32}$/.test(id))
+                    throw Error("这份讨论稿缺少有效的讨论编号。");
+            } else if (typeof id !== "string" || !/^[a-z0-9][a-z0-9_-]{0,95}$/.test(id) ||
                 typeof edition !== "string" || !edition.trim())
                 throw Error("此方案缺少可用于关联评论的方案编号或审阅版本。");
             if (this.renderer) this.removeChild(this.renderer);
             this.renderer = this.addChild(new Component());
-            const reviewed = this.reviewed = {id, edition, hash:crypto.createHash("sha256").update(source).digest("hex")};
+            const scrollTop = discussion && this.reviewed?.id === id ? this.contentEl.scrollTop : 0;
+            const reviewed = this.reviewed = {id, edition, discussion, file,
+                commentsPath:discussion ? discussion.folder + "/评论" : PROTOCOL_COMMENTS + "/" + id,
+                whole:discussion ? "整篇讨论" : "整篇方案", hash:crypto.createHash("sha256").update(source).digest("hex")};
             this.historyTask = null;
             this.annotations?.dispose();
             this.annotations = null;
             this.contentEl.empty();
             const controls = this.contentEl.createDiv({cls:"council-protocol-controls"});
-            controls.createSpan({cls:"council-status", text:edition + " · 只读"});
+            if (discussion) {
+                controls.addClass("council-discussion-controls");
+                button(controls, "讨论区", "discussions", () => discussions.openBoard(this.app));
+                controls.createSpan({cls:"council-status", text:discussion.project + " · 讨论稿"});
+            } else controls.createSpan({cls:"council-status", text:edition + " · 只读"});
             const article = this.contentEl.createEl("article", {cls:"council-protocol-article markdown-rendered"});
             const headingNodes = () => Array.from(article.querySelectorAll("h1,h2,h3,h4,h5,h6"));
             const add = button(controls, "添加评论", "add-comment", () => {
                 const headings = headingNodes();
-                const passage = this.annotationTools.selectedPassage(article, this.tableTools.originalRows);
-                const anchor = {quote:"", section:"整篇方案", ...passage};
-                new ProtocolCommentModal(this, reviewed, headings.map(h => h.textContent), anchor).open();
+                const passage = this.annotationTools.selectedPassage(article, this.tableTools.originalRows, reviewed.whole);
+                const anchor = {quote:"", section:reviewed.whole, ...passage};
+                new ReviewCommentModal(this, reviewed, headings.map(h => h.textContent), anchor).open();
             }, "mod-cta");
             add.onmousedown = event => event.preventDefault();
             this.commentList = this.contentEl.createEl("section", {cls:"council-protocol-comments"});
-            this.commentButton = button(controls, "查看评论", "read-comments", () => this.commentList.scrollIntoView());
-            this.deletedButton = button(controls, "已删除章节", "deleted-sections", async () => {
+            const jump = target => {
+                if (!target) return;
+                target.style.scrollMarginTop = (controls.offsetHeight + 12) + "px";
+                target.scrollIntoView();
+            };
+            this.commentButton = button(controls, "查看评论", "read-comments", () => jump(this.commentList));
+            if (discussion) {
+                button(controls, "编辑正文", "edit-discussion", () => new discussions.DraftModal(this.app, reviewed, body).open());
+                button(controls, "丢弃", "discard-discussion", () => new discussions.DiscardModal(this, reviewed).open());
+            } else this.deletedButton = button(controls, "已删除章节", "deleted-sections", async () => {
                 const history = await this.sectionHistory();
                 if (this.reviewed === reviewed) new SectionHistoryModal(this, history).open();
             });
             await MarkdownRenderer.render(this.app, body, article, file.path, this.renderer);
             if (this.renderTicket !== ticket) return;
+            if (discussion && !article.querySelector("h1")) {
+                const title = article.createEl("h1", {text:discussion.title});
+                article.prepend(title);
+            }
             for (const input of article.querySelectorAll("input, textarea, select")) input.disabled = true;
             for (const editable of article.querySelectorAll("[contenteditable]")) editable.contentEditable = "false";
             const headings = headingNodes().filter(h => h.tagName === "H2" || h.tagName === "H3");
@@ -596,18 +593,27 @@ class ProtocolReviewView extends FileView {
                 const select = controls.createEl("select", {attr:{"aria-label":"跳转章节"}});
                 select.createEl("option", {text:"跳转章节", attr:{value:""}});
                 headings.forEach((h, index) => select.createEl("option", {text:h.textContent, attr:{value:String(index)}}));
-                select.onchange = () => { headings[select.value]?.scrollIntoView(); select.value = ""; };
+                select.onchange = () => { jump(headings[select.value]); select.value = ""; };
             }
             const occurrences = new Map();
             const outline = headingNodes().filter(h => !h.closest(".internal-embed"));
+            const progress = discussion && discussions.readingProgress(controls, article, outline, reviewed, jump);
             for (const [index, h] of outline.entries()) {
                 if (index === 0 && h.tagName === "H1") continue;
-                const level = Number(h.tagName.slice(1)), name = this.historyTools.headingName(h.dataset.heading || h.textContent);
-                const key = JSON.stringify([level, name]), occurrence = occurrences.get(key) || 0;
-                occurrences.set(key, occurrence + 1);
                 const row = h.ownerDocument.createElement("div");
                 row.className = "council-section-heading";
                 h.before(row); row.append(h);
+                if (discussion) {
+                    button(row, "评论本节", "comment-section", () => {
+                        const anchor = {quote:"", section:h.textContent};
+                        new ReviewCommentModal(this, reviewed, headingNodes().map(n => n.textContent), anchor).open();
+                    });
+                    progress.get(h)?.(row);
+                    continue;
+                }
+                const level = Number(h.tagName.slice(1)), name = this.historyTools.headingName(h.dataset.heading || h.textContent);
+                const key = JSON.stringify([level, name]), occurrence = occurrences.get(key) || 0;
+                occurrences.set(key, occurrence + 1);
                 button(row, "章节历史", "section-history", async () => {
                     const history = await this.sectionHistory();
                     if (this.reviewed !== reviewed) return;
@@ -620,6 +626,7 @@ class ProtocolReviewView extends FileView {
             if (cleanup) this.renderer.register(cleanup);
             this.annotations = new this.annotationTools.ProtocolAnnotations(article, this.tableTools.originalRows);
             await this.loadComments();
+            if (scrollTop && this.renderTicket === ticket) this.contentEl.scrollTop = scrollTop;
         } catch (error) {
             if (this.renderTicket !== ticket) return;
             this.reviewed = null;
@@ -678,7 +685,18 @@ class ProtocolReviewView extends FileView {
         const entry = container.createDiv({cls:nested ? "council-protocol-reply" : "council-protocol-comment",
             attr:{"data-comment-id":note.id}});
         if (!nested && showAnchor) {
-            entry.createEl("strong", {text:properties.protocol_edition + " · " + properties.section});
+            const earlier = properties.content_sha256 !== reviewed.hash;
+            const label = reviewed.discussion ? (earlier ? "此前的讨论稿" : "当前讨论稿") : properties.protocol_edition;
+            entry.createEl("strong", {text:label + " · " + properties.section});
+            if (reviewed.discussion) {
+                const mark = this.annotations.marks.get(note.id);
+                if (mark) button(entry, "回到原文", "locate-comment", () => {
+                    mark.scrollIntoView({block:"center"});
+                    mark.focus({preventScroll:true});
+                });
+                else if (properties.quote || properties.section !== reviewed.whole)
+                    entry.createEl("small", {cls:"council-status", text:"原文已改或无法唯一定位"});
+            }
             if (properties.reply_to) entry.createEl("small", {cls:"council-status", text:"原评论暂不可用"});
             if (properties.quote) entry.createEl("blockquote", {cls:"council-value", text:properties.quote});
         }
@@ -689,29 +707,29 @@ class ProtocolReviewView extends FileView {
         entry.createEl("p", {cls:"council-value", text:body.trim()});
         const actions = entry.createDiv({cls:"council-actions"});
         button(actions, "回复", "reply-comment", () => {
-            const edition = {id:reviewed.id, edition:properties.protocol_edition, hash:properties.content_sha256};
-            new ProtocolCommentModal(this, edition, [], properties, note).open();
+            const edition = {...reviewed, hash:properties.content_sha256};
+            new ReviewCommentModal(this, edition, [], properties, note).open();
         });
-        button(actions, "删除", "delete-comment", () => new DeleteCommentModal(this.app, reviewed.id, note).open());
+        button(actions, "删除", "delete-comment", () => new DeleteCommentModal(this.app, reviewed.commentsPath, note).open());
         return entry;
     }
     async loadComments() {
         const reviewed = this.reviewed;
         if (!reviewed || !this.annotations) return;
         const ticket = this.commentTicket = Symbol();
-        const folder = this.app.vault.getAbstractFileByPath(PROTOCOL_COMMENTS + "/" + reviewed.id);
+        const folder = this.app.vault.getAbstractFileByPath(reviewed.commentsPath);
         const files = (folder?.children || []).filter(file => file.extension === "md");
         try {
             const all = await Promise.all(files.map(async file => ({
                 file, id:file.basename, ...readReviewNote(await this.app.vault.read(file))
             })));
             if (reviewed !== this.reviewed || this.commentTicket !== ticket) return;
-            const notes = all.filter(({properties:p}) => p.council_protocol === reviewed.id &&
-                p.protocol_edition === reviewed.edition && p.content_sha256 === reviewed.hash);
+            const notes = all.filter(({properties:p}) => reviewed.discussion ? p.council_discussion === reviewed.id :
+                p.council_protocol === reviewed.id && p.protocol_edition === reviewed.edition && p.content_sha256 === reviewed.hash);
             this.commentList.empty();
-            this.commentList.createEl("h2", {text:"审阅评论"});
+            this.commentList.createEl("h2", {text:reviewed.discussion ? "讨论留言" : "审阅评论"});
             this.commentButton.setText("查看评论（" + notes.length + "）");
-            if (!notes.length) this.commentList.createEl("p", {cls:"council-status", text:"选中原句后可添加评论，也可以对整篇方案或一个章节留言。"});
+            if (!notes.length) this.commentList.createEl("p", {cls:"council-status", text:"选中原句后可添加评论，也可以对" + reviewed.whole + "或一个章节留言。"});
             notes.sort((a,b) => new Date(a.properties.created) - new Date(b.properties.created) ||
                 a.id.localeCompare(b.id));
             const children = new Map(notes.map(note => [note.id, []]));
@@ -730,9 +748,9 @@ class ProtocolReviewView extends FileView {
                 }
                 return count;
             };
+            this.annotations.update(roots, render, reviewed.discussion ? reviewed.hash : null);
             if (render(this.commentList, roots) !== notes.length)
                 this.commentList.createEl("p", {attr:{role:"alert"}, text:"部分评论存在循环回复关系，无法显示。"});
-            this.annotations.update(roots, render);
         } catch (error) {
             if (reviewed === this.reviewed && this.commentTicket === ticket) {
                 this.commentList.empty();
@@ -740,6 +758,12 @@ class ProtocolReviewView extends FileView {
             }
         }
     }
+}
+
+class DiscussionView extends ReviewView {
+    getViewType() { return discussions.VIEW; }
+    getDisplayText() { return discussions.topic(this.file?.path)?.title || "讨论稿"; }
+    getIcon() { return "messages-square"; }
 }
 
 module.exports = class CouncilStandards extends Plugin {
@@ -826,12 +850,15 @@ module.exports = class CouncilStandards extends Plugin {
         }
         for (const view of views) {
             if (!(view instanceof MarkdownView) || this.panes.has(view)) continue;
-            if (isProtocol(view.file?.path)) {
-                if (!this.openingProtocols.has(view)) {
-                    this.openingProtocols.add(view);
-                    void view.leaf.setViewState({type:PROTOCOL_VIEW, state:{file:view.file.path}})
+            const path = view.file?.path;
+            const type = path === discussions.HOME ? discussions.HOME_VIEW :
+                discussions.topic(path) ? discussions.VIEW : isProtocol(path) ? PROTOCOL_VIEW : null;
+            if (type) {
+                if (!this.openingReviews.has(view)) {
+                    this.openingReviews.add(view);
+                    void view.leaf.setViewState({type, state:{file:path}})
                         .catch(error => new Notice(error.message, 9000))
-                        .finally(() => this.openingProtocols.delete(view));
+                        .finally(() => this.openingReviews.delete(view));
                 }
                 continue;
             }
@@ -865,8 +892,10 @@ module.exports = class CouncilStandards extends Plugin {
     }
     onload() {
         this.panes = new Map();
-        this.openingProtocols = new WeakSet();
-        this.registerView(PROTOCOL_VIEW, leaf => new ProtocolReviewView(leaf, historyTools, annotationTools, tableTools));
+        this.openingReviews = new WeakSet();
+        this.registerView(discussions.HOME_VIEW, leaf => new discussions.Board(leaf));
+        this.registerView(discussions.VIEW, leaf => new DiscussionView(leaf, historyTools, annotationTools, tableTools));
+        this.registerView(PROTOCOL_VIEW, leaf => new ReviewView(leaf, historyTools, annotationTools, tableTools));
         this.registerMarkdownPostProcessor((el, ctx) => {
             if (el.closest(".council-protocol-article,.council-history-text,.cm-editor")) return;
             const cleanup = tableTools.enableTables(el, setIcon);
@@ -876,6 +905,10 @@ module.exports = class CouncilStandards extends Plugin {
                 ctx.addChild(child);
             }
         });
+        const openDiscussions = () => discussions.openBoard(this.app).catch(e => new Notice(e.message, 9000));
+        this.addRibbonIcon("messages-square", "Accrelith 讨论区", openDiscussions);
+        this.addCommand({id:"discussions", name:"打开讨论区", callback:openDiscussions});
+        this.addCommand({id:"new-discussion", name:"新建讨论", callback:() => new discussions.DraftModal(this.app).open()});
         this.addRibbonIcon("table-2","Accrelith 规范总览",()=>this.overview());
         this.addCommand({id:"contracts",name:"查看项目证据契约",callback:()=>this.contracts().catch(e=>new Notice(e.message))});
         this.addCommand({id:"overview",name:"打开规范总览",callback:()=>this.overview()});

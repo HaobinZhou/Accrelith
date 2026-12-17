@@ -2,7 +2,7 @@
 name: accrelith
 metadata:
   version: "1.1.1"
-description: Use Accrelith before any task in an Accrelith-governed workflow to find applicable Standards. Use it to start or manage research and general projects, retain Decision Memory, review research Protocols and select formal Results.
+description: Use Accrelith before any task in an Accrelith-governed workflow to find applicable Standards. Use it to manage research and general projects, discuss working drafts in Obsidian, retain Decision Memory, review research Protocols and select formal Results.
 ---
 
 # Accrelith
@@ -14,6 +14,10 @@ Before starting any task, look up and apply the active Standards that fit. Searc
 New projects belong to Accrelith v1. An existing OppenCouncil v5 marker identifies an OppenCouncil project. Read and update its records under that original governor. When the researcher chooses Accrelith v1 for a specific v5 study, preview and apply the [one-time research project migration](references/migration.md).
 
 Start with `accrelith-project mode TARGET` or `python ABSOLUTE_SKILL/scripts/accrelith.py mode TARGET`. This read-only command identifies the project's governor and workflow. New research projects use `protocol-results`. For a directory with existing work, preview adoption and its proposed workflow with `adopt TARGET --check --project-type TYPE --input FILE`. Use `index` when you need the detailed records. For existing file registrations or an earlier governor, follow the [project operations](references/project-operations.md) or [legacy project guide](references/legacy-projects.md).
+
+## Temporary discussions in Obsidian
+
+For a long or fast-changing decision the user wants to discuss in Obsidian, use a [discussion draft](references/discussions.md). Keep one current note per topic. Give each question a short section the reader can comment on independently. Read the latest draft and messages before revising it. Reply to the exact comment or follow-up. Reading, commenting and discarding a draft grant no approval. Use the owning project's normal procedure for decisions the user wants to carry forward.
 
 ## Research work
 

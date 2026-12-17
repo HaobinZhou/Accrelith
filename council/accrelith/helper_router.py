@@ -104,7 +104,8 @@ def main(argv=None, *, alias="accrelith", entry_path=None):
             from .cli import main as council_main
 
             return council_main(argv)
-        if command in {"mode", "standards", "protocol", "results"} or argv[:2] == ["memory", "search"]:
+        direct = {"mode", "standards", "protocol", "discussion", "results"}
+        if command in direct or argv[:2] == ["memory", "search"]:
             return shared_main(argv)
         target = target_argument(argv)
         skill, version = generation(target, recover="--check" not in argv)

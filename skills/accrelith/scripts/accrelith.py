@@ -13,7 +13,7 @@ if sys.path and Path(sys.path[0]).resolve() == Path(__file__).resolve().parent:
 
 source = Path(__file__).resolve().parents[3] / "council"
 needs_vault_parser = (
-    sys.argv[1:2] in (["standards"], ["protocol"], ["results"], ["migrate-v1"])
+    sys.argv[1:2] in (["standards"], ["protocol"], ["discussion"], ["results"], ["migrate-v1"])
     and importlib.util.find_spec("yaml") is None
 )
 if (sys.version_info < (3, 10) or needs_vault_parser) and __name__ == "__main__":

@@ -17,6 +17,7 @@ def parser():
     commands = root.add_subparsers(dest="command", required=True)
     commands.add_parser("standards", help="Resolve output requirements or manage locally approved standards")
     commands.add_parser("protocol", help="Review and confirm a research Protocol edition")
+    commands.add_parser("discussion", help="Discuss a working draft in the bound Obsidian vault")
     commands.add_parser("results", help="Record analysis runs and review formal selections")
     for name in ("mode", "index", "validate"):
         command = commands.add_parser(name)
@@ -151,6 +152,10 @@ def main(argv=None):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["discussion"]:
+        from .discussions import main as discussion_main
+
+        return discussion_main(argv[1:])
     if argv[:1] == ["protocol"]:
         from .protocol_review import main as protocol_main
 
