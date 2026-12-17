@@ -59,6 +59,17 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
         const editor = () => sidebar()?.querySelector(".council-side-editor");
         const shows = (view, n) => view.sidebar?.toggle.textContent === "评论（" + n + "）";
         const marker = ".council-comment-anchor";
+        const findKey = () => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {
+            key:"f", code:"KeyF", keyCode:70, which:70, bubbles:true, cancelable:true,
+            metaKey:process.platform === "darwin", ctrlKey:process.platform !== "darwin"
+        }));
+        const typeSearch = (input, text) => {
+            input.value = text;
+            input.dispatchEvent(new Event("input", {bubbles:true}));
+        };
+        const currentHit = () => [...(CSS.highlights.get("accrelith-current") || [])]
+            .find(r => leaf.view.contentEl.contains(r.startContainer) ||
+                fixtureModal(".council-editions,.council-section-modal")?.contains(r.startContainer));
         const activeId = () =>
             sidebar().querySelector(".council-protocol-comment.is-current")?.dataset.commentId;
         let file, snapshot, historyLeaf;
@@ -66,12 +77,20 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
             if (!vault.getAbstractFileByPath("Protocols")) await vault.createFolder("Protocols");
             await vault.createFolder(folder);
             file = await vault.create(folder + "/阅读与评论.md", source);
+            workspace.setActiveLeaf(leaf, {focus:true});
             await leaf.openFile(file);
             const article = await wait(() => leaf.view.contentEl.querySelector("article p"),
                 "opening a note from the vault");
             const openType = leaf.view.getViewType();
             await wait(() => shows(leaf.view, 0), "Protocol sidebar");
             const {layout, reader} = leaf.view.sidebar;
+            const host = leaf.view.contentEl;
+            const savedWidth = host.style.width;
+            host.style.width = "2048px";
+            if (host.clientWidth >= 2000 && (layout.clientWidth < 1800 ||
+                host.querySelector("article").clientWidth < 1250 || sidebar().clientWidth > 490))
+                throw Error("Wide panes should allocate extra space to the text");
+            host.style.width = savedWidth;
             const unwanted = ".council-protocol-comments,.council-thread-popup," +
                 "[data-council-action=next-unread]," +
                 "[data-council-action=edit-discussion],[data-council-action=discard-discussion]";
@@ -185,6 +204,29 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
                 discussionLeaf.view.commentList?.querySelectorAll(".council-protocol-comment").length === 2;
             await wait(intact, "four-turn conversation on the correct root");
             selection.removeAllRanges();
+            findKey();
+            const find = leaf.view.find;
+            if (find.bar.hidden || document.activeElement !== find.input)
+                throw Error("Mod-F did not focus the review find bar");
+            typeSearch(find.input, "观察月分别");
+            if (find.count.textContent !== "1 / 1" || currentHit()?.toString() !== "观察月分别")
+                throw Error("The range must cross Markdown and comment anchors");
+            typeSearch(find.input, "重复定位");
+            const firstMatch = currentHit();
+            find.input.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter", bubbles:true}));
+            if (find.count.textContent !== "2 / 2" || currentHit() === firstMatch)
+                throw Error("Enter must advance to the next match");
+            find.input.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter",shiftKey:true,bubbles:true}));
+            if (currentHit() !== firstMatch) throw Error("Shift-Enter must return to the preceding match");
+            const scope = find.bar.querySelector("select");
+            scope.value = "comments";
+            scope.dispatchEvent(new Event("change"));
+            typeSearch(find.input, "第二条机器答复");
+            if (!findTurn(last).contains(currentHit()?.startContainer))
+                throw Error("Can't find nested replies in sidebar");
+            find.input.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}));
+            if (!find.bar.hidden || currentHit() || !intact() || !article.querySelector(marker))
+                throw Error("Closing search must leave comments intact");
             click(sidebar(), "close-comments");
             article.querySelector(marker).click();
             const firstActive = activeId();
@@ -203,6 +245,9 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
             snapshot = await vault.create(history + "/" + hash + ".md", source);
             await leaf.openFile(folderEntry.children[0]);
             const normal = await wait(() => leaf.view.getViewType() === "markdown", "ordinary Markdown");
+            findKey();
+            if (leaf.view.contentEl.querySelector(".council-find"))
+                throw Error("An ordinary note should keep its native find behavior");
             await leaf.openFile(file);
             await wait(() => leaf.view.contentEl.querySelector(".council-protocol-comment"),
                 "comment after reopen");
@@ -336,6 +381,12 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
                 ref.click();
                 if (!list.hidden) throw Error("Footnote did not collapse");
             }
+            findKey();
+            const inChapter = changes.querySelector("input[data-council-field=find]");
+            if (document.activeElement !== inChapter) throw Error("Can't find within chapter history");
+            typeSearch(inChapter, "旧方法");
+            if (!currentHit()?.startContainer.parentElement.closest(".council-change-before"))
+                throw Error("Missing old text in the open chapter");
             closeHistory();
             click(leaf.view.contentEl, "deleted-sections");
             const deletedAction = "[data-council-action=open-deleted-section]";
@@ -350,14 +401,49 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
                 return text?.includes("停止研究随访。") && text;
             }, "reading the text from the edition before deletion");
             closeHistory();
-            historyLeaf = workspace.getLeaf("tab");
-            await historyLeaf.openFile(snapshot);
+            click(leaf.view.contentEl, "find");
+            typeSearch(leaf.view.find.input, "停止研究随访");
+            if (leaf.view.find.results.length) throw Error("Deleted sentence present in current text");
+            click(leaf.view.find.bar, "find-changes");
+            const versions = await wait(() => fixtureModal(".council-editions:has(.council-edition-row)"),
+                "open whole manuscript history");
+            const versionRows = versions.querySelectorAll(".council-edition-row");
+            if (versionRows.length !== 2 || !versionRows[0].textContent.includes("第二稿") ||
+                !versionRows[1].textContent.includes("第一稿") ||
+                currentHit()?.toString() !== "停止研究随访" ||
+                !currentHit().startContainer.parentElement.closest(".council-edition-before"))
+                throw Error("Search must find deleted text and show the revision it came from");
+            const searchHistory = versions.querySelector("input[type=search]");
+            typeSearch(searchHistory, "新方法");
+            if (!currentHit()?.startContainer.parentElement.closest(".council-edition-after"))
+                throw Error("Missing revised text");
+            typeSearch(searchHistory, "数据平台自行维护");
+            if (currentHit()) throw Error("Unchanged paragraphs must not count as revisions");
+            typeSearch(searchHistory, "36");
+            if (!currentHit()?.startContainer.parentElement.closest("td"))
+                throw Error("The revised table cell must be searchable");
+            click(versionRows[0], "edition-changes");
+            click(versionRows[1], "open-edition");
+            historyLeaf = await wait(() => workspace.getLeavesOfType("council-protocol-review")
+                .find(l => l.view.file === snapshot), "opening an archived manuscript from the list");
             discussionLeaf = historyLeaf;
             await wait(intact, "original conversation in the archived edition");
+            await wait(() => !fixtureModal(".council-editions"), "dismiss version browser after navigation");
             if (findTurn(currentId) || !shows(historyLeaf.view, 5) ||
                 !historyLeaf.view.contentEl.querySelector(".council-comment-sidebar")?.contains(findTurn(last)))
                 throw Error("The archive must show only its own messages");
             const original = historyLeaf.view.contentEl.querySelector("article p").textContent;
+            click(historyLeaf.view.contentEl, "edition-history");
+            const fromArchive = await wait(() => fixtureModal(".council-editions:has(.council-edition-row)"),
+                "version list from an archive");
+            const currentRow = fromArchive.querySelector(".council-edition-row");
+            if (!currentRow.textContent.includes("最新版") || !currentRow.textContent.includes("第二稿"))
+                throw Error("The archive must offer the current edition");
+            click(currentRow, "open-edition");
+            await wait(() => workspace.activeLeaf === leaf && !fixtureModal(".council-editions"),
+                "return to open tab");
+            click(leaf.view.contentEl, "find-close");
+            workspace.setActiveLeaf(historyLeaf, {focus:true});
             const openDelete = async entry => {
                 click(entry, "delete-comment");
                 const selector = ".modal:has([data-council-action=confirm-delete-comment])";
@@ -391,6 +477,7 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
                 onlyReferenceChanged, wordPair, cleanStrong, cleanHeaders, oldCells, newCells,
                 decoration, highlight, clickedMark, trashed:[firstComment.name, answer + ".md"]};
         } finally {
+            fixtureModal(".council-editions")?.querySelector(".modal-close-button")?.click();
             fixtureModal(".modal:has([data-council-action=cancel-delete-comment])")
                 ?.querySelector('[data-council-action=cancel-delete-comment]').click();
             if (fixtureModal(".council-section-modal")) closeHistory();

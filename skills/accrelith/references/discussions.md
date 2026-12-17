@@ -17,6 +17,8 @@ Use the installed project helper. The topic is a pair of readable names such as 
 
 The desktop plugin opens **讨论区** from its ribbon or the **打开讨论区** command. **新建讨论** starts a topic. The reader can select text, use **评论本节**, edit the draft and mark sections as read. Reading progress is local to the device. Changed text reopens the affected section.
 
+Command/Ctrl + F focuses the project and topic filter on the board. Inside a draft it opens **查找** for the text or comments. Use Enter and Shift + Enter to move between matches and Escape to close the bar.
+
 Add comments and replies in the right sidebar. In **随文排列**, each conversation follows its passage. Click an underline to select a thread, click again to cycle through overlapping threads, or click a card to highlight the passage. Use the arrows to move between threads. **全部列表** includes whole-document comments and quotes that no longer have a unique match. Use **评论** to reopen the sidebar or show it over a narrow pane. Submit with the save button or Command/Ctrl + Enter.
 
 ## Finish or discard

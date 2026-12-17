@@ -34,17 +34,17 @@
 .council-protocol {
     display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: 0 var(--size-4-5);
 }
-.council-protocol-controls, .council-discussion-layout {
-    width: min(100%, 79rem); margin-inline: auto; min-width: 0;
+.council-protocol-controls, .council-discussion-layout, .council-protocol > .council-find {
+    width: min(100%, clamp(79rem, 93%, 122rem)); margin-inline: auto; min-width: 0;
 }
 .council-protocol-controls {
     flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .65rem 0;
     background: var(--background-primary); border-bottom: 1px solid var(--background-modifier-border);
 }
-.council-protocol-controls .council-status { margin: 0 auto 0 0; }
+.council-protocol-controls .council-status { margin: 0 auto 0 0; overflow-wrap: anywhere; }
 .council-protocol-controls select { width: 8.5rem; max-width: 36vw; }
 .council-protocol-article {
-    width: min(100%, 54rem); margin-inline: auto; padding-block: 1rem 4rem; overflow-wrap: anywhere;
+    width: min(100%, 92rem); margin-inline: auto; padding-block: 1rem 4rem; overflow-wrap: anywhere;
     line-height: var(--line-height-normal); user-select: text;
 }
 .council-protocol-article :is(h1,h2,h3,h4,h5,h6) { scroll-margin-top: 12px; }
@@ -83,7 +83,7 @@ tr.council-table-filtered, .council-table-status[hidden] { display: none !import
     background: transparent; box-shadow: none; color: var(--text-muted);
 }
 .council-section-heading button:is(:hover,:focus-visible) { color: var(--text-accent); background: var(--background-modifier-hover); }
-.modal.council-section-modal { width: min(50rem, 94vw); max-height: 85vh; }
+.modal.council-section-modal { width: min(72rem, 94vw); max-height: 85vh; }
 .council-section-modal .modal-content { overflow: auto; user-select: text; container-type: inline-size; }
 .council-history-edition { border-top: 1px solid var(--background-modifier-border); padding-block: .65rem; }
 .council-history-edition summary { cursor: pointer; color: var(--text-normal); padding: .25rem 0; }
@@ -122,11 +122,11 @@ tr.council-table-filtered, .council-table-status[hidden] { display: none !import
     display: inline; height: auto; padding: 0 .08em; background: transparent; box-shadow: none;
     color: var(--text-accent); font: inherit; cursor: pointer;
 }
-.council-section-modal del.council-revision-removed {
+:is(.council-section-modal,.council-editions) del.council-revision-removed {
     color: inherit; text-decoration: line-through; text-decoration-thickness: .1em;
     background-color: color-mix(in srgb, var(--color-red) 9%, transparent);
 }
-.council-section-modal mark.council-revision-added {
+:is(.council-section-modal,.council-editions) mark.council-revision-added {
     color: inherit; background-color: var(--text-highlight-bg, rgba(240, 191, 57, .4));
     border-radius: .12em; -webkit-box-decoration-break: clone; box-decoration-break: clone;
 }
@@ -183,7 +183,7 @@ tr.council-table-filtered, .council-table-status[hidden] { display: none !import
     color: var(--text-accent); background-color: var(--background-modifier-hover);
 }
 .council-discussion-layout {
-    position: relative; display: grid; grid-template-columns: minmax(0, 1fr) clamp(18rem, 30%, 24rem);
+    position: relative; display: grid; grid-template-columns: minmax(0, 1fr) clamp(18rem, 30%, 28rem);
     grid-template-rows: minmax(0, 1fr); flex: 1; min-height: 0; column-gap: 1rem;
 }
 .council-discussion-layout:is(.is-narrow,.is-collapsed) { grid-template-columns: minmax(0, 1fr); }
@@ -252,3 +252,73 @@ tr.council-table-filtered, .council-table-status[hidden] { display: none !import
 .council-side-editor select { min-width: 0; }
 .council-side-editor textarea { min-height: 5.5rem; }
 .council-side-editor .council-actions { margin-top: .6rem; }
+
+/* Find in rendered text without wrapping, restyling or replacing comment anchors. */
+::highlight(accrelith-found) { color: #332505; background-color: #ffe38a; }
+::highlight(accrelith-current) { color: white; background-color: #6646ca; }
+.council-find {
+    display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: .45rem;
+    flex: none; padding-block: .55rem; border-bottom: 1px solid var(--background-modifier-border);
+}
+.council-find[hidden], .council-editions [data-no-hit], .council-editions [hidden] { display: none !important; }
+.council-find input[type=search] { flex: 1 1 10rem; min-width: 6rem; max-width: 28rem; }
+.council-find span { color: var(--text-muted); font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; }
+.council-find button.clickable-icon { background: transparent; box-shadow: none; padding-inline: .35rem; }
+.council-find button.clickable-icon:hover { background: var(--background-modifier-hover); }
+.modal.council-editions {
+    width: min(94vw, 105rem); max-width: 94vw; height: 85vh; max-height: 90vh;
+}
+.council-editions .modal-content { flex: 1; overflow: hidden; min-height: 0; container-type: inline-size; }
+.council-edition-layout {
+    height: 100%; display: grid; gap: 1.2rem; grid-template-columns: clamp(14rem, 24%, 21rem) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+}
+.council-edition-layout nav {
+    overflow: auto; border-inline-end: 1px solid var(--background-modifier-border); padding-inline-end: .8rem;
+}
+.council-edition-layout nav button {
+    font-size: var(--font-ui-small); height: auto; padding: .35rem .55rem; cursor: pointer;
+    background: var(--background-secondary); box-shadow: none;
+}
+.council-edition-layout nav button:hover { background: var(--background-modifier-hover); }
+.council-edition-layout nav button[aria-pressed=true] { color: var(--text-on-accent); background: var(--interactive-accent); }
+.council-edition-layout nav > button { width: 100%; margin-bottom: .45rem; }
+.council-edition-row {
+    display: grid; gap: .4rem; padding: .85rem .2rem; border-top: 1px solid var(--background-modifier-border);
+    font-size: var(--font-ui-small); overflow-wrap: anywhere;
+}
+.council-edition-row small { color: var(--text-accent); }
+.council-edition-row > div { display: flex; flex-wrap: wrap; gap: .35rem; }
+.council-edition-panel { display: flex; flex-direction: column; min-height: 0; }
+.council-edition-panel .council-find { justify-content: flex-start; padding-top: .15rem; }
+.council-edition-panel .council-find input[type=search] { max-width: none; }
+.council-edition-scroll {
+    overflow: auto; overflow-anchor: none; overscroll-behavior: contain; user-select: text; padding-inline-end: .6rem;
+}
+.council-edition-pair h3 {
+    position: sticky; top: 0; z-index: 1; margin: 0; padding-block: .85rem;
+    background: var(--background-primary); font-size: var(--font-ui-medium); overflow-wrap: anywhere;
+}
+.council-edition-change { border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); margin-bottom: 1rem; }
+.council-edition-change > div { display: grid; grid-template-columns: 3.6rem minmax(0, 1fr); gap: .75rem; padding: .85rem; }
+.council-edition-change .council-value { line-height: 1.65; }
+.council-edition-change .council-value > * { display: block; margin: 0; }
+.council-edition-change .council-value > * + * { margin-top: .55rem; }
+.council-edition-change table { max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.council-edition-change td { min-width: 4rem; padding: .35rem; border: 1px solid var(--background-modifier-border); }
+.council-editions mark.council-revision-added { background-color: color-mix(in srgb, var(--color-green) 20%, transparent); }
+.council-edition-before { border-inline-start: 3px solid var(--color-red); }
+.council-edition-after { border-inline-start: 3px solid var(--color-green); }
+.council-edition-change small { color: var(--text-muted); }
+.council-edition-change > div + div { border-top: 1px solid var(--background-modifier-border); }
+@container (min-width: 75rem) {
+    .council-edition-change:has(> div + div) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .council-edition-change > div { display: block; padding: 1rem; }
+    .council-edition-change > div + div { border-top: none; }
+    .council-edition-change small { display: block; margin-bottom: .45rem; }
+}
+@container (max-width: 44rem) {
+    .council-edition-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: 26% minmax(0, 1fr); gap: .6rem; }
+    .council-edition-layout nav { border: none; border-bottom: 1px solid var(--background-modifier-border); }
+    .council-edition-change > div { grid-template-columns: minmax(0, 1fr); gap: .3rem; }
+}

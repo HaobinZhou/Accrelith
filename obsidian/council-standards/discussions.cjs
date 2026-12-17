@@ -1,4 +1,4 @@
-const {FileView, Modal, Notice, TFolder, MarkdownRenderer, Component} = require("obsidian");
+const {FileView, Modal, Notice, TFolder, MarkdownRenderer, Component, Scope} = require("obsidian");
 const crypto = require("crypto");
 const {button, field, ensureFolder, readReviewNote} = require("./controls.cjs");
 const {HOME, digest, topic, draftPath, prepareDraft, replaceDraft, sectionKeys} = require("./discussion-tools.cjs");
@@ -18,6 +18,17 @@ async function openBoard(app) {
 }
 
 class Board extends FileView {
+    constructor(leaf) {
+        super(leaf);
+        this.scope = new Scope(this.app.scope);
+        this.scope.register(["Mod"], "f", () => {
+            const search = this.contentEl.querySelector("input[type=search]");
+            if (!search) return;
+            search.focus();
+            search.select();
+            return false;
+        });
+    }
     getViewType() { return HOME_VIEW; }
     getDisplayText() { return "讨论区"; }
     getIcon() { return "messages-square"; }

@@ -118,7 +118,7 @@ var require_discussion_tools = __commonJS({
 // council-standards/discussions.cjs
 var require_discussions = __commonJS({
   "council-standards/discussions.cjs"(exports2, module2) {
-    var { FileView: FileView2, Modal: Modal2, Notice: Notice2, TFolder, MarkdownRenderer: MarkdownRenderer2, Component: Component2 } = require("obsidian");
+    var { FileView: FileView2, Modal: Modal2, Notice: Notice2, TFolder, MarkdownRenderer: MarkdownRenderer2, Component: Component2, Scope: Scope2 } = require("obsidian");
     var crypto2 = require("crypto");
     var { button: button2, field: field2, ensureFolder: ensureFolder2, readReviewNote: readReviewNote2 } = require_controls();
     var { HOME, digest, topic, draftPath, prepareDraft, replaceDraft, sectionKeys } = require_discussion_tools();
@@ -135,6 +135,17 @@ var require_discussions = __commonJS({
       await workspace.getLeaf().openFile(home);
     }
     var Board = class extends FileView2 {
+      constructor(leaf) {
+        super(leaf);
+        this.scope = new Scope2(this.app.scope);
+        this.scope.register(["Mod"], "f", () => {
+          const search = this.contentEl.querySelector("input[type=search]");
+          if (!search) return;
+          search.focus();
+          search.select();
+          return false;
+        });
+      }
       getViewType() {
         return HOME_VIEW;
       }
@@ -589,6 +600,179 @@ var require_comment_sidebar = __commonJS({
   }
 });
 
+// council-standards/reader-find.cjs
+var require_reader_find = __commonJS({
+  "council-standards/reader-find.cjs"(exports2, module2) {
+    var { setIcon: setIcon2 } = require("obsidian");
+    var { button: button2 } = require_controls();
+    var blocks = "p,li,th,td,pre,h1,h2,h3,h4,h5,h6,blockquote,summary,text,div,section";
+    var exclude = "button,script,style,textarea,select,.council-table-tools,.council-table-filtered,[data-find-skip],.heading-collapse-indicator,.collapse-indicator,[hidden],[aria-hidden=true]";
+    function matches(root, query) {
+      const pattern = new RegExp(query.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"), "giu");
+      const doc = root.ownerDocument;
+      const walker = doc.createTreeWalker(root, doc.defaultView.NodeFilter.SHOW_TEXT);
+      const results = [];
+      let parent, text = "", pieces = [];
+      function flush() {
+        let i = 0;
+        for (const match of text.matchAll(pattern)) {
+          const start = match.index, end = start + match[0].length;
+          while (pieces[i].end <= start) i++;
+          const range = doc.createRange();
+          range.setStart(pieces[i].node, start - pieces[i].start);
+          while (pieces[i].end < end) i++;
+          range.setEnd(pieces[i].node, end - pieces[i].start);
+          results.push(range);
+        }
+        pieces = [];
+        text = "";
+      }
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const el = node.parentElement;
+        if (!node.length || el.closest(exclude)) continue;
+        const closed = el.closest("details:not([open])");
+        if (closed && !closed.querySelector(":scope > summary")?.contains(node)) continue;
+        const block = el.closest(blocks);
+        if (block !== parent) {
+          flush();
+          parent = block;
+        }
+        pieces.push({ node, start: text.length, end: text.length + node.length });
+        text += node.data;
+      }
+      flush();
+      return results;
+    }
+    function reveal(range, scroller) {
+      const el = range.startContainer.parentElement;
+      const table = el.closest("table,pre");
+      if (table && table.scrollWidth > table.clientWidth) {
+        const box2 = table.getBoundingClientRect(), rect2 = range.getBoundingClientRect();
+        if (rect2.left < box2.left || rect2.right > box2.right) table.scrollLeft += rect2.left - box2.left - 16;
+      }
+      const rect = range.getBoundingClientRect(), box = scroller.getBoundingClientRect();
+      const top = el.closest(".council-edition-pair")?.querySelector("h3")?.offsetHeight || 0;
+      if (rect.top < box.top + top + 8 || rect.bottom > box.bottom - 8)
+        scroller.scrollTop += rect.top - box.top - box.height * 0.35;
+    }
+    var ReaderFind2 = class {
+      constructor(host, target, placeholder, close) {
+        this.win = host.ownerDocument.defaultView;
+        this.target = target;
+        this.results = [];
+        this.bar = host.createDiv({ cls: "council-find", attr: { role: "search" } });
+        this.bar.hidden = true;
+        this.input = this.bar.createEl("input", { attr: {
+          type: "search",
+          placeholder,
+          "aria-label": placeholder,
+          "data-council-field": "find",
+          spellcheck: "false"
+        } });
+        this.count = this.bar.createSpan({ attr: { "aria-live": "polite" } });
+        const icon = (title, action, name, handler) => {
+          const item = button2(this.bar, "", action, handler, "clickable-icon");
+          setIcon2(item, name);
+          item.setAttribute("aria-label", title);
+          item.title = title;
+          return item;
+        };
+        this.prev = icon("上一处 · Shift + Enter", "find-previous", "chevron-up", () => this.step(-1));
+        this.next = icon("下一处 · Enter", "find-next", "chevron-down", () => this.step(1));
+        if (close) this.dismiss = icon("关闭查找 · Esc", "find-close", "x", close);
+        this.input.oninput = (event) => {
+          if (!event.isComposing) this.search();
+        };
+        this.input.oncompositionend = () => this.search();
+        this.bar.onkeydown = (e) => {
+          if (e.isComposing) return;
+          if (e.key === "Enter" && e.target === this.input) this.step(e.shiftKey ? -1 : 1);
+          else if (e.key === "Escape" && close) close();
+          else return;
+          e.preventDefault();
+          e.stopPropagation();
+        };
+        this.observer = new this.win.MutationObserver((events) => {
+          if (!events.some((e) => e.attributeName !== "class" || e.target.matches("tr"))) return;
+          if (!this.frame) this.frame = this.win.requestAnimationFrame(() => {
+            this.frame = null;
+            this.search(true);
+          });
+        });
+      }
+      open(query) {
+        this.bar.hidden = false;
+        if (query !== void 0) this.input.value = query;
+        this.input.focus({ preventScroll: true });
+        this.input.select();
+        this.search();
+      }
+      paint(name, ranges, add) {
+        const registry = this.win.CSS.highlights;
+        let set = registry.get(name);
+        if (!set && add) {
+          set = new this.win.Highlight();
+          set.priority = name === "accrelith-current" ? 2 : 1;
+          registry.set(name, set);
+        }
+        if (!set) return;
+        for (const range of ranges) {
+          if (add) set.add(range);
+          else set.delete(range);
+        }
+        if (!set.size) registry.delete(name);
+      }
+      clear() {
+        this.win.cancelAnimationFrame(this.frame);
+        this.frame = null;
+        this.observer.disconnect();
+        this.paint("accrelith-found", this.results, false);
+        if (this.results.length) this.paint("accrelith-current", [this.results[this.index]], false);
+        this.results = [];
+      }
+      close() {
+        this.clear();
+        this.bar.hidden = true;
+      }
+      search(refresh = false) {
+        const old = this.index;
+        this.clear();
+        if (this.bar.hidden) return;
+        const term = this.input.value.trim();
+        if (term) {
+          const { root, scroller } = this.target();
+          this.scroller = scroller;
+          this.results = matches(root, term);
+          this.paint("accrelith-found", this.results, true);
+          this.observer.observe(root, {
+            childList: true,
+            subtree: true,
+            characterData: true,
+            attributes: true,
+            attributeFilter: ["open", "hidden", "class"]
+          });
+        }
+        this.prev.disabled = this.next.disabled = !this.results.length;
+        this.onResults?.(this.results, term);
+        this.index = -1;
+        if (this.results.length) this.step(refresh ? Math.min(old + 1, this.results.length) : 1, !refresh);
+        else this.count.setText(term ? "无匹配" : "");
+      }
+      step(direction, scroll = true) {
+        const n = this.results.length;
+        if (!n) return;
+        if (this.index >= 0) this.paint("accrelith-current", [this.results[this.index]], false);
+        this.index = (this.index + direction + n) % n;
+        const range = this.results[this.index];
+        this.paint("accrelith-current", [range], true);
+        this.count.setText(this.index + 1 + " / " + n);
+        if (scroll) reveal(range, this.scroller);
+      }
+    };
+    module2.exports = { ReaderFind: ReaderFind2 };
+  }
+});
+
 // council-standards/protocol-history.cjs
 var require_protocol_history = __commonJS({
   "council-standards/protocol-history.cjs"(exports2, module2) {
@@ -1026,6 +1210,148 @@ var require_protocol_history = __commonJS({
   }
 });
 
+// council-standards/edition-browser.cjs
+var require_edition_browser = __commonJS({
+  "council-standards/edition-browser.cjs"(exports2, module2) {
+    var { Modal: Modal2 } = require("obsidian");
+    var { button: button2 } = require_controls();
+    var { ReaderFind: ReaderFind2 } = require_reader_find();
+    var { changes, markRevisions } = require_protocol_history();
+    function excerpt(part, source) {
+      const body = part.createDiv({ cls: "council-value" });
+      let rows;
+      for (const line of source.split("\n")) {
+        const text = line.trim().replace(/\*\*([^*]+)\*\*/gu, "$1").replace(/<br\s*\/?>/giu, " ");
+        if (/^\|.*\|$/u.test(text)) {
+          if (/^\|(?:\s*:?-+:?\s*\|)+$/u.test(text)) continue;
+          if (!rows) rows = body.createEl("table").createEl("tbody");
+          const row = rows.createEl("tr");
+          for (const cell of text.slice(1, -1).split(/(?<!\\)\|/u))
+            row.createEl("td", { text: cell.trim().replaceAll("\\|", "|") });
+          continue;
+        }
+        rows = null;
+        if (!text) continue;
+        if (/^#{1,6}\s/u.test(text)) body.createEl("strong", { text: text.replace(/^#{1,6}\s+/u, "") });
+        else body.createEl("p", { text: text.replace(/^\*([^*]+)\*$/u, "$1").replace(/^>\s+/u, "") });
+      }
+      return body;
+    }
+    var EditionBrowser2 = class extends Modal2 {
+      constructor(view, query) {
+        super(view.app);
+        this.view = view;
+        this.reviewed = view.reviewed;
+        this.query = query;
+        this.scope.register(["Mod"], "f", () => {
+          this.find?.open();
+          return false;
+        });
+      }
+      async onOpen() {
+        this.modalEl.addClass("council-editions");
+        this.titleEl.setText("历史版本");
+        this.contentEl.createEl("p", { cls: "council-status", text: "正在读取各版原稿…" });
+        try {
+          const data = await this.view.readEditions(this.reviewed, true);
+          if (!this.closed) this.render(data);
+        } catch (error) {
+          if (!this.closed) this.contentEl.setText(error.message);
+        }
+      }
+      onClose() {
+        this.closed = true;
+        this.find?.close();
+        this.contentEl.empty();
+      }
+      render({ versions, unordered, current }) {
+        this.contentEl.empty();
+        const layout = this.contentEl.createDiv({ cls: "council-edition-layout" });
+        const nav = layout.createEl("nav", { attr: { "aria-label": "各版全文" } });
+        const panel = layout.createDiv({ cls: "council-edition-panel" });
+        const scroller = panel.createDiv({ cls: "council-edition-scroll", attr: { tabindex: "0" } });
+        this.find = new ReaderFind2(panel, () => ({ root: scroller, scroller }), "查找版本变更，含已删除的文字");
+        panel.prepend(this.find.bar);
+        const message = panel.createDiv({ cls: "council-status" });
+        this.find.bar.after(message);
+        const pairs = [];
+        let selected = null;
+        const select = (pair) => {
+          selected = pair;
+          all.setAttribute("aria-pressed", String(!pair));
+          for (const item of pairs) {
+            item.button.setAttribute("aria-pressed", String(item === pair));
+            item.group.hidden = !!pair && pair !== item;
+          }
+          this.find.input.placeholder = pair ? "查找这两版的变更" : "查找所有版本的变更，含已删除的文字";
+          scroller.scrollTop = 0;
+          this.find.open();
+        };
+        const all = button2(nav, "全部版本变更", "all-changes", () => select(null));
+        const add = (version, predecessor, uncertain = false) => {
+          const row = nav.createDiv({ cls: "council-edition-row", attr: { "data-version": version.hash } });
+          const here = this.reviewed.hash === version.hash;
+          const label = [
+            current?.hash === version.hash ? "最新版" : "",
+            here ? "正在阅读" : "",
+            uncertain ? "顺序未确定" : ""
+          ].filter(Boolean);
+          if (label.length) row.createEl("small", { text: label.join(" · ") });
+          row.createEl("strong", { text: version.edition });
+          const actions = row.createDiv();
+          button2(actions, here ? "返回全文" : "打开全文", "open-edition", async () => {
+            if (here && this.reviewed === this.view.reviewed) return this.close();
+            const leaf = await this.view.openEdition(version);
+            this.close();
+            this.app.workspace.setActiveLeaf(leaf, { focus: true });
+          });
+          const older = uncertain ? version : predecessor;
+          const revised = uncertain ? current : version;
+          if (!older || !revised) return;
+          const group = scroller.createEl("section", { cls: "council-edition-pair" });
+          const pair = { group };
+          pairs.push(pair);
+          pair.button = button2(actions, uncertain ? "对照最新版" : "与上版对比", "edition-changes", () => select(pair));
+          group.createEl("h3", { text: older.edition + (uncertain ? " 与 " : " → ") + revised.edition, attr: { "data-find-skip": "" } });
+          const blocks = changes(older.body, revised.body);
+          if (!blocks.length) group.createEl("p", { cls: "council-status", text: "没有正文变更。", attr: { "data-find-skip": "" } });
+          for (const block of blocks) {
+            const card = group.createDiv({ cls: "council-edition-change" });
+            const side = (text, name, label2) => {
+              if (!text) return null;
+              const part = card.createDiv({ cls: "council-edition-" + name });
+              part.createEl("small", { text: label2, attr: { "data-find-skip": "" } });
+              return excerpt(part, text);
+            };
+            const before = side(block.before, "before", block.after ? "原文" : "删除");
+            const after = side(block.after, "after", block.before ? "修订后" : "新增");
+            if (before && after && block.before.length + block.after.length < 1200)
+              markRevisions(before, after);
+          }
+        };
+        for (let i = versions.length - 1; i >= 0; i--) add(versions[i], versions[i - 1]);
+        for (const version of unordered) add(version, null, true);
+        this.find.onResults = (ranges, query) => {
+          const hits = new Set(ranges.map((r) => r.startContainer.parentElement.closest(".council-edition-change")));
+          for (const pair of pairs) {
+            let count = 0;
+            for (const card of pair.group.querySelectorAll(".council-edition-change")) {
+              card.toggleAttribute("data-no-hit", !!query && !hits.has(card));
+              if (hits.has(card)) count++;
+            }
+            pair.group.toggleAttribute("data-no-hit", !!query && !count);
+          }
+          message.setText(!pairs.length ? "目前只有这一版，暂无可对照的变更。" : query && !hits.size ? selected ? "这两版没有匹配的变更，可切换到全部版本。" : "历次变更中没有匹配的文字。" : "");
+          message.hidden = !message.textContent;
+        };
+        this.find.input.value = this.query;
+        select(null);
+      }
+    };
+    module2.exports = { EditionBrowser: EditionBrowser2 };
+  }
+});
+
 // council-standards/protocol-annotations.cjs
 var require_protocol_annotations = __commonJS({
   "council-standards/protocol-annotations.cjs"(exports2, module2) {
@@ -1397,6 +1723,7 @@ var {
   FileView,
   Component,
   MarkdownRenderer,
+  Scope,
   stringifyYaml,
   MarkdownRenderChild,
   setIcon
@@ -1410,6 +1737,8 @@ var path = require("path");
 var { button, field, readReviewNote, ensureFolder } = require_controls();
 var discussions = require_discussions();
 var { CommentSidebar } = require_comment_sidebar();
+var { ReaderFind } = require_reader_find();
+var { EditionBrowser } = require_edition_browser();
 var historyTools = require_protocol_history();
 var annotationTools = require_protocol_annotations();
 var tableTools = require_reading_tables();
@@ -1781,14 +2110,26 @@ var SectionHistoryModal = class extends Modal {
     this.timeline = timeline;
     this.section = section;
     this.renderer = new Component();
+    this.scope.register(["Mod"], "f", () => {
+      this.find.open();
+      return false;
+    });
   }
   onOpen() {
     this.modalEl.addClass("council-section-modal");
+    this.find = new ReaderFind(
+      this.modalEl,
+      () => ({ root: this.contentEl, scroller: this.contentEl }),
+      "查找已展开的章节和修改",
+      () => this.find.close()
+    );
+    this.contentEl.before(this.find.bar);
     this.renderer.load();
     if (this.section) this.showSection(this.section);
     else this.showDeleted();
   }
   onClose() {
+    this.find.close();
     this.renderer.unload();
     this.contentEl.empty();
   }
@@ -1940,11 +2281,19 @@ var ReviewView = class extends FileView {
     this.historyTools = historyTools2;
     this.annotationTools = annotationTools2;
     this.tableTools = tableTools2;
+    this.scope = new Scope(this.app.scope);
+    this.scope.register(["Mod"], "f", () => {
+      if (!this.find) return;
+      this.showFind();
+      return false;
+    });
   }
   getViewType() {
     return PROTOCOL_VIEW;
   }
   getDisplayText() {
+    if (this.file?.path.startsWith(PROTOCOL_HISTORY + "/"))
+      return "历史版本 · " + (this.reviewed?.edition || this.app.metadataCache.getFileCache(this.file)?.frontmatter?.protocol_edition || "科研方案");
     return this.file?.basename || "科研方案";
   }
   getIcon() {
@@ -1974,6 +2323,8 @@ var ReviewView = class extends FileView {
     await this.display(file);
   }
   async onUnloadFile() {
+    this.find?.close();
+    this.find = null;
     this.sidebar?.dispose();
     this.sidebar = null;
     this.annotations = null;
@@ -2023,8 +2374,14 @@ var ReviewView = class extends FileView {
       if (discussion) {
         button(controls, "讨论区", "discussions", () => discussions.openBoard(this.app));
         controls.createSpan({ cls: "council-status", text: discussion.project + " · 讨论稿" });
-      } else controls.createSpan({ cls: "council-status", text: edition + " · 只读" });
+      } else controls.createSpan({
+        cls: "council-status",
+        text: (file.path.startsWith(PROTOCOL_HISTORY + "/") ? "历史版本 · " : "") + edition + " · 只读"
+      });
       const article = this.contentEl.createEl("article", { cls: "council-protocol-article markdown-rendered" });
+      const search = button(controls, "查找", "find", () => this.showFind());
+      search.title = "查找 · " + (process.platform === "darwin" ? "⌘F" : "Ctrl+F");
+      search.onmousedown = (event) => event.preventDefault();
       const headingNodes = () => Array.from(article.querySelectorAll("h1,h2,h3,h4,h5,h6"));
       const add = button(controls, "添加评论", "add-comment", () => {
         const headings2 = headingNodes();
@@ -2036,6 +2393,7 @@ var ReviewView = class extends FileView {
       const jump = (target) => target?.scrollIntoView();
       this.sidebar = new CommentSidebar(this.contentEl, controls, article, previous);
       this.commentList = this.sidebar.list;
+      this.setupFind(article, search);
       const origin = this.sidebar.editor.querySelector(".council-editor-edition");
       if (origin) {
         const changed = origin.dataset.hash !== reviewed.hash;
@@ -2047,6 +2405,7 @@ var ReviewView = class extends FileView {
         button(controls, "编辑正文", "edit-discussion", () => new discussions.DraftModal(this.app, reviewed, body).open());
         button(controls, "丢弃", "discard-discussion", () => new discussions.DiscardModal(this, reviewed).open());
       } else {
+        button(controls, "历史版本", "edition-history", () => new EditionBrowser(this, "").open());
         this.deletedButton = button(controls, "已删除章节", "deleted-sections", async () => {
           const history = await this.sectionHistory();
           if (this.reviewed === reviewed) new SectionHistoryModal(this, history).open();
@@ -2106,16 +2465,90 @@ var ReviewView = class extends FileView {
     } catch (error) {
       if (this.renderTicket !== ticket) return;
       this.reviewed = null;
+      this.find?.close();
+      this.find = null;
       this.sidebar?.dispose();
       this.sidebar = null;
       this.contentEl.empty();
       this.contentEl.createEl("p", { text: error.message, attr: { role: "alert" } });
     }
   }
+  setupFind(article, trigger) {
+    const side = this.sidebar;
+    let restore;
+    const reset = () => {
+      if (restore) {
+        side.mode.value = restore.mode;
+        side.expanded = restore.expanded;
+        side.position();
+        restore = null;
+      }
+    };
+    const find = this.find = new ReaderFind(this.contentEl, () => {
+      if (where.value === "comments") {
+        if (!restore) {
+          restore = { mode: side.mode.value, expanded: side.expanded };
+          side.mode.value = "list";
+          side.expanded = true;
+          side.position();
+        }
+        return { root: side.list, scroller: side.scroller };
+      }
+      return { root: article, scroller: side.reader };
+    }, "查找文字", () => {
+      find.close();
+      reset();
+      where.value = "article";
+      trigger.focus({ preventScroll: true });
+    });
+    this.renderer.register(() => {
+      find.close();
+      if (this.find === find) this.find = null;
+    });
+    const where = find.bar.createEl("select", { attr: { "aria-label": "查找范围" } });
+    where.createEl("option", { text: "正文", attr: { value: "article" } });
+    where.createEl("option", { text: "评论", attr: { value: "comments" } });
+    where.onchange = () => {
+      reset();
+      find.open();
+    };
+    find.bar.prepend(where);
+    if (!this.reviewed.discussion) {
+      const versions = button(
+        find.bar,
+        "查找版本变更",
+        "find-changes",
+        () => new EditionBrowser(this, find.input.value).open()
+      );
+      find.dismiss.before(versions);
+    }
+    side.layout.before(find.bar);
+  }
+  showFind() {
+    const selection = this.contentEl.ownerDocument.getSelection();
+    const selected = selection && !selection.isCollapsed && this.contentEl.contains(selection.anchorNode) && !this.find.bar.contains(selection.anchorNode) ? selection.toString().trim() : "";
+    if (selected && this.find.bar.hidden && this.sidebar.list.contains(selection.anchorNode))
+      this.find.bar.querySelector("select").value = "comments";
+    this.find.open(selected && selected.length <= 200 ? selected : void 0);
+  }
+  async openEdition(version) {
+    const { workspace, vault } = this.app;
+    const file = vault.getAbstractFileByPath(version.path);
+    if (!file || crypto.createHash("sha256").update(await vault.read(file)).digest("hex") !== version.hash)
+      throw Error("稿件已经更新，请重新打开历史版本。");
+    const existing = workspace.getLeavesOfType(PROTOCOL_VIEW).find((l) => l.view.file === file);
+    if (existing) {
+      await workspace.revealLeaf(existing);
+      return existing;
+    }
+    const leaf = workspace.getLeaf("tab");
+    await leaf.setViewState({ type: PROTOCOL_VIEW, state: { file: file.path }, active: true });
+    return leaf;
+  }
   async sectionHistory() {
     if (this.historyTask) return this.historyTask;
     const reviewed = this.reviewed;
-    const task = this.historyTask = this.readSectionHistory(reviewed, this.file);
+    const task = this.historyTask = this.readEditions(reviewed).then(this.historyTools.timeline);
     try {
       const timeline = await task;
       if (this.historyTask === task) this.deletedButton.setText("已删除章节（" + timeline.deleted.length + "）");
@@ -2125,23 +2558,30 @@ var ReviewView = class extends FileView {
       throw error;
     }
   }
-  async readSectionHistory(reviewed, file) {
+  async readEditions(reviewed, browse = false) {
     const { vault, metadataCache } = this.app;
+    const { file } = reviewed;
     const directory = PROTOCOL_HISTORY + "/" + reviewed.id;
+    let head = file;
+    if (browse && file.path.startsWith(directory + "/")) {
+      const live = vault.getMarkdownFiles().filter((note) => /^Protocols\/[^/]+\/[^/]+\.md$/.test(note.path) && !note.path.startsWith("Protocols/维护资料/") && metadataCache.getFileCache(note)?.frontmatter?.council_protocol === reviewed.id);
+      if (live.length === 1) head = live[0];
+    }
     const folder = vault.getAbstractFileByPath(directory);
     const oldFiles = (folder?.children || []).filter((f) => f.extension === "md" && /^[a-f0-9]{64}$/.test(f.basename));
     const path2 = directory + "/版本关系.json";
     const parents = await vault.adapter.exists(path2) ? JSON.parse(await vault.adapter.read(path2)) : {};
     if (parents === null || Array.isArray(parents) || typeof parents !== "object" || Object.entries(parents).some(([k, v]) => !/^[0-9a-f]{64}$/.test(k) || v !== null && !/^[0-9a-f]{64}$/.test(v)))
       throw Error("版本关系文件尚未完整同步。");
-    const records = await Promise.all([.../* @__PURE__ */ new Set([file, ...oldFiles])].map(async (note) => {
+    const records = await Promise.all([.../* @__PURE__ */ new Set([head, file, ...oldFiles])].map(async (note) => {
       const raw = await vault.read(note);
       const hash = crypto.createHash("sha256").update(raw).digest("hex");
       if (note === file && reviewed.hash !== hash || note.path.startsWith(directory + "/") && note.basename !== hash)
         throw Error("版本原文正在同步或已经改变，请重新打开审阅稿。");
-      const { properties } = readReviewNote(raw);
+      const { properties, body } = readReviewNote(raw);
       if (properties.council_protocol !== reviewed.id || typeof properties.protocol_edition !== "string")
         throw Error("历史原稿的方案编号或版次不一致。");
+      if (browse) return { hash, path: note.path, edition: properties.protocol_edition, body };
       let cache = metadataCache.getFileCache(note);
       const indexed = () => cache?.frontmatter?.council_protocol === reviewed.id && cache.frontmatter.protocol_edition === properties.protocol_edition;
       for (let attempt = 0; !indexed() && attempt < 40; attempt++) {
@@ -2158,7 +2598,9 @@ var ReviewView = class extends FileView {
       };
     }));
     const byHash = new Map(records.map((record) => [record.hash, record]));
-    return this.historyTools.timeline(this.historyTools.orderEditions(records[0], byHash, parents, file.path.startsWith(directory + "/")));
+    const archived = head.path.startsWith(directory + "/");
+    const ordered = this.historyTools.orderEditions(records[0], byHash, parents, archived);
+    return { ...ordered, current: archived ? null : records[0] };
   }
   writeComment(reviewed, headings, anchor, parent = null) {
     this.sidebar.compose((host) => {

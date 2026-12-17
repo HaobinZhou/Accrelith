@@ -66,6 +66,10 @@ def test_live_discussion(tmp_path):
             [helper, "discussion", op, topic, ...args],
             {env:{...process.env, ACCRELITH_STANDARDS_DIR:settings}})).stdout);
         const mark = ".council-comment-anchor";
+        const findKey = () => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {
+            key:"f", code:"KeyF", keyCode:70, which:70, bubbles:true, cancelable:true,
+            metaKey:process.platform === "darwin", ctrlKey:process.platform !== "darwin"
+        }));
         const status = () => [...view().querySelectorAll('[data-council-action=read-section]')]
             .map(b => b.getAttribute("aria-pressed")).join(",");
         const first = "## 选择\n\n先读**原句**。\n\n" + "逐段阅读。\n\n".repeat(80) +
@@ -76,6 +80,9 @@ def test_live_discussion(tmp_path):
             workspace.setActiveLeaf(tab, {focus:true});
             app.commands.executeCommandById("council-standards:discussions");
             await wait(() => action(view(), "new-discussion"), "discussion board");
+            findKey();
+            if (document.activeElement !== view().querySelector("input[type=search]"))
+                throw Error("Mod-F did not focus the discussion filter");
             press(view(), "new-discussion");
             await wait(modal, "new draft form");
             input("project", tag); input("topic", title); input("body", first);
@@ -88,8 +95,17 @@ def test_live_discussion(tmp_path):
             const left = side().getBoundingClientRect().left;
             if (wide && (side().hidden || left < reader().getBoundingClientRect().right))
                 throw Error("Expected the margin to the right of the document");
-            if (action(view(), "section-history") || action(view(), "deleted-sections"))
+            if (action(view(), "section-history") || action(view(), "deleted-sections") ||
+                action(view(), "find-changes") || action(view(), "edition-history"))
                 throw Error("Protocol history leaked into discussion");
+            findKey();
+            const find = tab.view.find;
+            if (find.bar.hidden || find.input !== document.activeElement)
+                throw Error("Missing discussion search");
+            find.input.value = "先读原句";
+            find.input.dispatchEvent(new Event("input", {bubbles:true}));
+            if (find.count.textContent !== "1 / 1") throw Error("Can't match inline emphasis");
+            press(view(), "find-close");
             for (const b of view().querySelectorAll('[data-council-action=read-section]')) b.click();
             if (status() !== "true,true") throw Error("read state not recorded");
             const range = document.createRange();

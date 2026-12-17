@@ -1,4 +1,4 @@
-const { Plugin, Modal, Notice, MarkdownView, FileView, Component, MarkdownRenderer,
+const { Plugin, Modal, Notice, MarkdownView, FileView, Component, MarkdownRenderer, Scope,
     stringifyYaml, MarkdownRenderChild, setIcon } = require("obsidian");
 const { spawn } = require("child_process");
 const fs = require("fs");
@@ -9,6 +9,8 @@ const path = require("path");
 const {button, field, readReviewNote, ensureFolder} = require("./controls.cjs");
 const discussions = require("./discussions.cjs");
 const {CommentSidebar} = require("./comment-sidebar.cjs");
+const {ReaderFind} = require("./reader-find.cjs");
+const {EditionBrowser} = require("./edition-browser.cjs");
 const historyTools = require("./protocol-history.cjs");
 const annotationTools = require("./protocol-annotations.cjs");
 const tableTools = require("./reading-tables.cjs");
@@ -342,14 +344,18 @@ class SectionHistoryModal extends Modal {
         this.timeline = timeline;
         this.section = section;
         this.renderer = new Component();
+        this.scope.register(["Mod"], "f", () => { this.find.open(); return false; });
     }
     onOpen() {
         this.modalEl.addClass("council-section-modal");
+        this.find = new ReaderFind(this.modalEl, () => ({root:this.contentEl, scroller:this.contentEl}),
+            "查找已展开的章节和修改", () => this.find.close());
+        this.contentEl.before(this.find.bar);
         this.renderer.load();
         if (this.section) this.showSection(this.section);
         else this.showDeleted();
     }
-    onClose() { this.renderer.unload(); this.contentEl.empty(); }
+    onClose() { this.find.close(); this.renderer.unload(); this.contentEl.empty(); }
     async renderPassage(parent, text, section, version, comparison = false) {
         const body = parent.createDiv({cls:"markdown-rendered council-history-text"});
         try {
@@ -489,9 +495,20 @@ class ReviewView extends FileView {
         this.historyTools = historyTools;
         this.annotationTools = annotationTools;
         this.tableTools = tableTools;
+        this.scope = new Scope(this.app.scope);
+        this.scope.register(["Mod"], "f", () => {
+            if (!this.find) return;
+            this.showFind();
+            return false;
+        });
     }
     getViewType() { return PROTOCOL_VIEW; }
-    getDisplayText() { return this.file?.basename || "科研方案"; }
+    getDisplayText() {
+        if (this.file?.path.startsWith(PROTOCOL_HISTORY + "/"))
+            return "历史版本 · " + (this.reviewed?.edition ||
+                this.app.metadataCache.getFileCache(this.file)?.frontmatter?.protocol_edition || "科研方案");
+        return this.file?.basename || "科研方案";
+    }
     getIcon() { return "book-open"; }
     async onOpen() {
         this.contentEl.addClass("council-protocol");
@@ -516,6 +533,8 @@ class ReviewView extends FileView {
     }
     async onLoadFile(file) { await this.display(file); }
     async onUnloadFile() {
+        this.find?.close();
+        this.find = null;
         this.sidebar?.dispose();
         this.sidebar = null;
         this.annotations = null;
@@ -557,8 +576,12 @@ class ReviewView extends FileView {
             if (discussion) {
                 button(controls, "讨论区", "discussions", () => discussions.openBoard(this.app));
                 controls.createSpan({cls:"council-status", text:discussion.project + " · 讨论稿"});
-            } else controls.createSpan({cls:"council-status", text:edition + " · 只读"});
+            } else controls.createSpan({cls:"council-status",
+                text:(file.path.startsWith(PROTOCOL_HISTORY + "/") ? "历史版本 · " : "") + edition + " · 只读"});
             const article = this.contentEl.createEl("article", {cls:"council-protocol-article markdown-rendered"});
+            const search = button(controls, "查找", "find", () => this.showFind());
+            search.title = "查找 · " + (process.platform === "darwin" ? "⌘F" : "Ctrl+F");
+            search.onmousedown = event => event.preventDefault();
             const headingNodes = () => Array.from(article.querySelectorAll("h1,h2,h3,h4,h5,h6"));
             const add = button(controls, "添加评论", "add-comment", () => {
                 const headings = headingNodes();
@@ -570,6 +593,7 @@ class ReviewView extends FileView {
             const jump = target => target?.scrollIntoView();
             this.sidebar = new CommentSidebar(this.contentEl, controls, article, previous);
             this.commentList = this.sidebar.list;
+            this.setupFind(article, search);
             const origin = this.sidebar.editor.querySelector(".council-editor-edition");
             if (origin) {
                 const changed = origin.dataset.hash !== reviewed.hash;
@@ -581,6 +605,7 @@ class ReviewView extends FileView {
                 button(controls, "编辑正文", "edit-discussion", () => new discussions.DraftModal(this.app, reviewed, body).open());
                 button(controls, "丢弃", "discard-discussion", () => new discussions.DiscardModal(this, reviewed).open());
             } else {
+                button(controls, "历史版本", "edition-history", () => new EditionBrowser(this, "").open());
                 this.deletedButton = button(controls, "已删除章节", "deleted-sections", async () => {
                     const history = await this.sectionHistory();
                     if (this.reviewed === reviewed) new SectionHistoryModal(this, history).open();
@@ -636,16 +661,81 @@ class ReviewView extends FileView {
         } catch (error) {
             if (this.renderTicket !== ticket) return;
             this.reviewed = null;
+            this.find?.close();
+            this.find = null;
             this.sidebar?.dispose();
             this.sidebar = null;
             this.contentEl.empty();
             this.contentEl.createEl("p", {text:error.message, attr:{role:"alert"}});
         }
     }
+    setupFind(article, trigger) {
+        const side = this.sidebar;
+        let restore;
+        const reset = () => {
+            if (restore) {
+                side.mode.value = restore.mode;
+                side.expanded = restore.expanded;
+                side.position();
+                restore = null;
+            }
+        };
+        const find = this.find = new ReaderFind(this.contentEl, () => {
+            if (where.value === "comments") {
+                if (!restore) {
+                    restore = {mode:side.mode.value, expanded:side.expanded};
+                    side.mode.value = "list";
+                    side.expanded = true;
+                    side.position();
+                }
+                return {root:side.list, scroller:side.scroller};
+            }
+            return {root:article, scroller:side.reader};
+        }, "查找文字", () => {
+            find.close();
+            reset();
+            where.value = "article";
+            trigger.focus({preventScroll:true});
+        });
+        this.renderer.register(() => { find.close(); if (this.find === find) this.find = null; });
+        const where = find.bar.createEl("select", {attr:{"aria-label":"查找范围"}});
+        where.createEl("option", {text:"正文", attr:{value:"article"}});
+        where.createEl("option", {text:"评论", attr:{value:"comments"}});
+        where.onchange = () => { reset(); find.open(); };
+        find.bar.prepend(where);
+        if (!this.reviewed.discussion) {
+            const versions = button(find.bar, "查找版本变更", "find-changes",
+                () => new EditionBrowser(this, find.input.value).open());
+            find.dismiss.before(versions);
+        }
+        side.layout.before(find.bar);
+    }
+    showFind() {
+        const selection = this.contentEl.ownerDocument.getSelection();
+        const selected = selection && !selection.isCollapsed && this.contentEl.contains(selection.anchorNode) &&
+            !this.find.bar.contains(selection.anchorNode) ? selection.toString().trim() : "";
+        if (selected && this.find.bar.hidden && this.sidebar.list.contains(selection.anchorNode))
+            this.find.bar.querySelector("select").value = "comments";
+        this.find.open(selected && selected.length <= 200 ? selected : undefined);
+    }
+    async openEdition(version) {
+        const {workspace, vault} = this.app;
+        const file = vault.getAbstractFileByPath(version.path);
+        if (!file || crypto.createHash("sha256").update(await vault.read(file)).digest("hex") !== version.hash)
+            throw Error("稿件已经更新，请重新打开历史版本。");
+        const existing = workspace.getLeavesOfType(PROTOCOL_VIEW).find(l => l.view.file === file);
+        if (existing) {
+            await workspace.revealLeaf(existing);
+            return existing;
+        }
+        const leaf = workspace.getLeaf("tab");
+        await leaf.setViewState({type:PROTOCOL_VIEW, state:{file:file.path}, active:true});
+        return leaf;
+    }
     async sectionHistory() {
         if (this.historyTask) return this.historyTask;
         const reviewed = this.reviewed;
-        const task = this.historyTask = this.readSectionHistory(reviewed, this.file);
+        const task = this.historyTask = this.readEditions(reviewed).then(this.historyTools.timeline);
         try {
             const timeline = await task;
             if (this.historyTask === task) this.deletedButton.setText("已删除章节（" + timeline.deleted.length + "）");
@@ -655,9 +745,19 @@ class ReviewView extends FileView {
             throw error;
         }
     }
-    async readSectionHistory(reviewed, file) {
+    async readEditions(reviewed, browse = false) {
         const {vault, metadataCache} = this.app;
+        const {file} = reviewed;
         const directory = PROTOCOL_HISTORY + "/" + reviewed.id;
+        // Chapter history ends at the edition being read. The whole-document browser
+        // can also return from an archived copy to the current published manuscript.
+        let head = file;
+        if (browse && file.path.startsWith(directory + "/")) {
+            const live = vault.getMarkdownFiles().filter(note => /^Protocols\/[^/]+\/[^/]+\.md$/.test(note.path) &&
+                !note.path.startsWith("Protocols/维护资料/") &&
+                metadataCache.getFileCache(note)?.frontmatter?.council_protocol === reviewed.id);
+            if (live.length === 1) head = live[0];
+        }
         const folder = vault.getAbstractFileByPath(directory);
         const oldFiles = (folder?.children || []).filter(f => f.extension === "md" && /^[a-f0-9]{64}$/.test(f.basename));
         const path = directory + "/版本关系.json";
@@ -665,14 +765,15 @@ class ReviewView extends FileView {
         if (parents === null || Array.isArray(parents) || typeof parents !== "object" ||
             Object.entries(parents).some(([k,v]) => !/^[0-9a-f]{64}$/.test(k) || (v !== null && !/^[0-9a-f]{64}$/.test(v))))
             throw Error("版本关系文件尚未完整同步。");
-        const records = await Promise.all([...new Set([file, ...oldFiles])].map(async note => {
+        const records = await Promise.all([...new Set([head, file, ...oldFiles])].map(async note => {
             const raw = await vault.read(note);
             const hash = crypto.createHash("sha256").update(raw).digest("hex");
             if ((note === file && reviewed.hash !== hash) || (note.path.startsWith(directory + "/") && note.basename !== hash))
                 throw Error("版本原文正在同步或已经改变，请重新打开审阅稿。");
-            const {properties} = readReviewNote(raw);
+            const {properties, body} = readReviewNote(raw);
             if (properties.council_protocol !== reviewed.id || typeof properties.protocol_edition !== "string")
                 throw Error("历史原稿的方案编号或版次不一致。");
+            if (browse) return {hash, path:note.path, edition:properties.protocol_edition, body};
             let cache = metadataCache.getFileCache(note);
             const indexed = () => cache?.frontmatter?.council_protocol === reviewed.id &&
                 cache.frontmatter.protocol_edition === properties.protocol_edition;
@@ -686,7 +787,9 @@ class ReviewView extends FileView {
                 sections:this.historyTools.outline(raw, cache.headings || [])};
         }));
         const byHash = new Map(records.map(record => [record.hash, record]));
-        return this.historyTools.timeline(this.historyTools.orderEditions(records[0], byHash, parents, file.path.startsWith(directory + "/")));
+        const archived = head.path.startsWith(directory + "/");
+        const ordered = this.historyTools.orderEditions(records[0], byHash, parents, archived);
+        return {...ordered, current:archived ? null : records[0]};
     }
     writeComment(reviewed, headings, anchor, parent = null) {
         this.sidebar.compose(host => {

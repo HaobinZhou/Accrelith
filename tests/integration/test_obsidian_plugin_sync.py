@@ -39,7 +39,12 @@ def test_plugin_starts_after_sync(tmp_path):
     # Supply the host API; every relative dependency must come from the synced plugin itself.
     api = target_vault / "node_modules/obsidian"
     api.mkdir(parents=True)
-    (api / "index.js").write_text("module.exports = new Proxy({}, {get() {return class {};}});")
+    (api / "index.js").write_text("""
+        module.exports = new Proxy({
+            FileView: class { constructor(leaf) { this.app = leaf.app; } },
+            Scope: class { register(modifiers, key) { this.binding = [modifiers, key]; } }
+        }, {get(api, key) { return api[key] || class {}; }});
+    """)
     subprocess.run(["node", "-e", """
         const assert = require("node:assert/strict");
         const pluginDir = ".obsidian/plugins/council-standards";
@@ -58,7 +63,8 @@ def test_plugin_starts_after_sync(tmp_path):
             metadataCache: {on() {}}
         };
         plugin.onload();
-        const view = makeView({});
+        const view = makeView({app:plugin.app});
+        assert.deepEqual(view.scope.binding, [["Mod"], "f"]);
         assert.equal(view.historyTools.headingName("2. Follow-up"), "follow-up");
         assert.equal(typeof view.annotationTools.ProtocolAnnotations, "function");
         assert.equal(typeof view.tableTools.enableTables, "function");
