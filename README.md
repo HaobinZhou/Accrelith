@@ -38,6 +38,8 @@ The Codex skill looks up your Standards and works with the records in your proje
 
 Ask Codex to **“Put these options in an Obsidian discussion draft, with one question per section.”** Open the link and comment on a sentence or a whole section. Mark each section as read at your own pace. Resume at the first unread or revised section.
 
+Write comments and replies in the right margin. Click an underlined passage to highlight its conversation. Click again to cycle through threads on the same passage. Click a comment to return to the text. Switch from **随文排列** to **全部列表** to read the conversations together. In narrow panes, **评论** opens the sidebar.
+
 Ask Codex to reply under each comment or revise the draft in place. The link stays the same. The discussion keeps the current text, previous quotes and their conversations. Take agreed changes through the project's usual review process. When you are done, confirm **丢弃** to move the topic and its messages to the vault trash.
 
 Use the speech bubbles in Obsidian’s ribbon or run **打开讨论区** to find or start a discussion. [Discussion guide](skills/accrelith/references/discussions.md)

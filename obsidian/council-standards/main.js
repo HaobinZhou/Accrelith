@@ -102,7 +102,16 @@ var require_discussion_tools = __commonJS({
         return hash + "-" + index;
       });
     }
-    module2.exports = { HOME, digest, topic, draftPath, prepareDraft, replaceDraft, sectionKeys };
+    function placeThreads(items, aligned, gap = 10) {
+      const ordered = [...items].sort((a, b) => a.anchor - b.anchor || a.order - b.order);
+      let end = 0;
+      for (const item of ordered) {
+        item.top = Math.max(end, aligned && Number.isFinite(item.anchor) ? item.anchor : 0);
+        end = item.top + item.height + gap;
+      }
+      return { ordered, end };
+    }
+    module2.exports = { HOME, digest, topic, draftPath, prepareDraft, replaceDraft, sectionKeys, placeThreads };
   }
 });
 
@@ -314,6 +323,269 @@ var require_discussions = __commonJS({
       }]));
     }
     module2.exports = { HOME, HOME_VIEW, VIEW, Board, DraftModal, DiscardModal, checkDraft, openBoard, readingProgress, topic };
+  }
+});
+
+// council-standards/discussion-sidebar.cjs
+var require_discussion_sidebar = __commonJS({
+  "council-standards/discussion-sidebar.cjs"(exports2, module2) {
+    var { Notice: Notice2, setIcon: setIcon2 } = require("obsidian");
+    var { button: button2 } = require_controls();
+    var { placeThreads } = require_discussion_tools();
+    function iconButton(parent, label, action, icon, handler) {
+      const item = button2(parent, "", action, handler, "clickable-icon");
+      setIcon2(item, icon);
+      item.setAttribute("aria-label", label);
+      item.title = label;
+      return item;
+    }
+    var DiscussionSidebar2 = class {
+      constructor(panel, controls, article, previous) {
+        this.win = panel.ownerDocument.defaultView;
+        this.layout = panel.createDiv({ cls: "council-discussion-layout" });
+        this.reader = this.layout.createDiv({ cls: "council-discussion-reader" });
+        this.reader.append(article);
+        this.aside = this.layout.createEl("aside", { cls: "council-comment-sidebar", attr: { "aria-label": "讨论稿评论区" } });
+        this.toggle = button2(controls, "评论", "read-comments", () => this.open(this.aside.hidden));
+        const header = this.aside.createDiv({ cls: "council-sidebar-header" });
+        this.count = header.createEl("strong", { text: "评论" });
+        this.mode = header.createEl("select", { attr: { "aria-label": "评论排列方式" } });
+        this.mode.createEl("option", { text: "随文排列", attr: { value: "aligned" } });
+        this.mode.createEl("option", { text: "全部列表", attr: { value: "list" } });
+        this.mode.value = previous?.mode.value || "aligned";
+        this.mode.onchange = () => {
+          this.position();
+          const item = this.items.find((it) => it.id === this.active);
+          if (item) this.reveal(item);
+          else if (!this.aligned) this.scroller.scrollTop = 0;
+        };
+        this.prev = iconButton(header, "上一条评论", "previous-thread", "chevron-up", () => this.step(-1));
+        this.next = iconButton(header, "下一条评论", "next-thread", "chevron-down", () => this.step(1));
+        iconButton(header, "收起评论区", "close-comments", "x", () => this.open(false));
+        this.other = button2(this.aside, "", "other-comments", () => {
+          this.mode.value = "list";
+          this.position();
+          this.select(this.items.find((it) => !Number.isFinite(it.anchor))?.id, false);
+        });
+        this.other.hidden = true;
+        this.scroller = this.aside.createDiv({ cls: "council-comment-scroll", attr: { tabindex: "0" } });
+        this.list = this.scroller.createDiv({ cls: "council-side-threads" });
+        this.editor = previous?.editor || this.aside.createDiv({ cls: "council-side-editor" });
+        if (previous) this.aside.append(this.editor);
+        this.active = previous?.active;
+        this.expanded = previous?.expanded;
+        this.items = [];
+        this.marks = /* @__PURE__ */ new Map();
+        this.cards = /* @__PURE__ */ new Map();
+        this.reader.onscroll = () => {
+          this.browsing = false;
+          this.follow();
+        };
+        this.scroller.onwheel = () => {
+          this.browsing = true;
+        };
+        this.aside.onkeydown = (event) => {
+          if (event.key === "Escape" && !event.isComposing && !this.editor.contains(event.target)) {
+            event.preventDefault();
+            this.open(false);
+            this.toggle.focus({ preventScroll: true });
+          }
+        };
+        this.resize = new this.win.ResizeObserver(() => this.schedule());
+        for (const el of [this.layout, article, this.scroller]) this.resize.observe(el);
+        this.changes = new this.win.MutationObserver((events) => {
+          if (events.some((e) => e.target.matches?.("tr, tbody"))) this.schedule();
+        });
+        this.changes.observe(article, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+        this.position();
+      }
+      dispose() {
+        this.resize.disconnect();
+        this.changes.disconnect();
+        this.win.cancelAnimationFrame(this.frame);
+      }
+      schedule() {
+        if (this.frame) return;
+        this.frame = this.win.requestAnimationFrame(() => {
+          this.frame = null;
+          this.position();
+        });
+      }
+      open(expanded) {
+        this.expanded = expanded;
+        this.position();
+        if (expanded && this.editor.firstChild) this.editor.querySelector("textarea")?.focus({ preventScroll: true });
+      }
+      compose(render) {
+        this.open(true);
+        const current = this.editor.querySelector("textarea");
+        if (current?.value.trim()) {
+          new Notice2("还有一条评论没写完，请先保存或取消。");
+          current.focus({ preventScroll: true });
+          return;
+        }
+        this.editor.empty();
+        render(this.editor);
+      }
+      startRefresh() {
+        const y = this.scroller.scrollTop;
+        const item = this.items.find((it) => it.top + it.height > y);
+        this.resume = item && (this.browsing || !this.aligned) ? { id: item.id, offset: item.top - y } : null;
+        for (const card of this.cards.values()) this.resize.unobserve(card);
+        this.marks.clear();
+        this.cards.clear();
+        this.items = [];
+      }
+      bindMark(mark, threads) {
+        const ids = threads.map((t) => t.id);
+        for (const id of ids) {
+          if (!this.marks.has(id)) this.marks.set(id, []);
+          this.marks.get(id).push(mark);
+        }
+        mark.title = ids.length > 1 ? "此处有 " + ids.length + " 条评论，点击依次查看" : "查看侧边评论";
+        const choose = (keyboard) => {
+          const id = ids[(ids.indexOf(this.active) + 1) % ids.length];
+          const oldTop = mark.getBoundingClientRect().top;
+          this.open(true);
+          this.reader.scrollTop += mark.getBoundingClientRect().top - oldTop;
+          this.select(id, false);
+          if (keyboard) this.cards.get(id)?.focus({ preventScroll: true });
+        };
+        mark.onclick = (event) => {
+          if (event.metaKey || event.ctrlKey || !mark.ownerDocument.getSelection().isCollapsed) return;
+          event.preventDefault();
+          choose(false);
+        };
+        mark.onkeydown = (event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          choose(true);
+        };
+        mark.onmouseenter = () => ids.forEach((id) => this.cards.get(id)?.addClass("is-linked"));
+        mark.onmouseleave = () => ids.forEach((id) => this.cards.get(id)?.removeClass("is-linked"));
+      }
+      update(total) {
+        this.toggle.setText("评论（" + total + "）");
+        this.count.setText("评论 " + total);
+        this.order = new Map([...this.marks.keys()].map((id, i) => [id, i]));
+        for (const card of this.list.querySelectorAll(":scope > .council-protocol-comment")) {
+          const id = card.dataset.commentId;
+          this.cards.set(id, card);
+          this.resize.observe(card);
+          card.tabIndex = 0;
+          card.onmouseenter = () => this.highlight(id, "is-linked", true);
+          card.onmouseleave = () => this.highlight(id, "is-linked", false);
+          card.onclick = (event) => {
+            if (event.target.closest("button, a, textarea, select") || !card.ownerDocument.getSelection().isCollapsed)
+              return;
+            this.select(id, true);
+          };
+          card.onkeydown = (event) => {
+            if (event.target !== card || event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            this.select(id, true);
+          };
+        }
+        this.highlight(this.active, "is-current", true);
+        this.position();
+        if (this.resume) {
+          const target = this.items.find((it) => it.id === this.resume.id);
+          if (target) this.scroller.scrollTop = target.top - this.resume.offset;
+          this.resume = null;
+        }
+        if (this.pending) this.saved(this.pending);
+      }
+      saved(messageId) {
+        const note = [...this.list.querySelectorAll("[data-comment-id]")].find((el) => el.dataset.commentId === messageId);
+        this.pending = note ? null : messageId;
+        if (!note) return;
+        const id = note.closest(".council-protocol-comment").dataset.commentId;
+        if (!this.marks.has(id)) this.mode.value = "list";
+        this.open(true);
+        this.select(id, false);
+        if (note.dataset.commentId !== id) note.scrollIntoView({ block: "nearest" });
+      }
+      highlight(id, cls, on) {
+        this.cards.get(id)?.classList.toggle(cls, on);
+        for (const mark of this.marks.get(id) || []) mark.classList.toggle(cls, on);
+      }
+      position() {
+        const width = this.layout.clientWidth;
+        this.narrow = width < 770;
+        this.layout.classList.toggle("is-narrow", this.narrow);
+        this.aside.hidden = !(this.expanded ?? !this.narrow);
+        this.layout.classList.toggle("is-collapsed", this.aside.hidden);
+        this.toggle.setAttribute("aria-expanded", String(!this.aside.hidden));
+        if (!width || this.aside.hidden) return;
+        const rows = [];
+        for (const [id, card] of this.cards) {
+          const mark = this.marks.get(id)?.find((el) => el.getClientRects().length);
+          rows.push({ id, card, mark, y: mark?.getClientRects()[0].top });
+        }
+        const extras = rows.filter((row) => !row.mark).length;
+        this.aligned = this.mode.value === "aligned" && extras < rows.length;
+        this.mode.hidden = extras === rows.length;
+        this.other.hidden = !this.aligned || !extras;
+        if (!this.other.hidden) this.other.setText("全文及未定位评论（" + extras + "）");
+        this.prev.disabled = this.next.disabled = !rows.length;
+        for (const row of rows) row.card.hidden = this.aligned && !row.mark;
+        const origin = this.list.getBoundingClientRect().top + this.scroller.scrollTop - this.reader.scrollTop;
+        const visible = rows.filter((row) => !row.card.hidden);
+        for (const row of visible) {
+          row.anchor = row.mark ? Math.max(0, Math.round(row.y - origin)) : Infinity;
+          row.order = this.order.get(row.id) ?? 0;
+          row.height = row.card.offsetHeight;
+        }
+        const { ordered, end } = placeThreads(visible, this.aligned);
+        this.items = ordered;
+        for (const item of ordered) item.card.style.top = item.top + "px";
+        const last = ordered.at(-1);
+        const displacement = this.aligned && last ? last.top - last.anchor : 0;
+        const travel = this.reader.scrollHeight - this.reader.clientHeight + this.scroller.clientHeight + displacement;
+        this.list.style.height = ordered.length ? Math.max(end, this.aligned ? travel : 0) + "px" : "";
+        if (!this.browsing) this.follow();
+      }
+      follow() {
+        if (!this.aligned || this.aside.hidden || !this.items.length) return;
+        const y = this.reader.scrollTop;
+        const selected = this.items.find((it) => it.id === this.active);
+        if (selected && selected.anchor >= y && selected.anchor < y + this.scroller.clientHeight)
+          return this.reveal(selected);
+        const first = this.items.find((it) => it.anchor >= y - 18) || this.items.at(-1);
+        this.scroller.scrollTop = y + first.top - first.anchor;
+      }
+      reveal(item) {
+        const h = this.scroller.clientHeight;
+        const ideal = this.aligned ? item.anchor - this.reader.scrollTop : 12;
+        this.scroller.scrollTop = item.top - Math.max(0, Math.min(ideal, h - item.height - 10));
+      }
+      select(id, locate, keepOpen = false) {
+        const item = this.items.find((it) => it.id === id);
+        if (!item) return;
+        this.browsing = false;
+        this.highlight(this.active, "is-current", false);
+        this.active = id;
+        this.highlight(id, "is-current", true);
+        if (locate && item.mark) {
+          const rect = item.mark.getClientRects()[0], box = this.reader.getBoundingClientRect();
+          if (rect && (rect.top < box.top + 12 || rect.bottom > box.bottom - 12))
+            item.mark.scrollIntoView({ block: "center", inline: "nearest" });
+          if (this.narrow && !keepOpen) this.open(false);
+        }
+        this.reveal(item);
+      }
+      step(direction) {
+        const n = this.items.length;
+        if (!n) return;
+        let i = this.items.findIndex((it) => it.id === this.active);
+        if (i < 0) {
+          const first = this.items.findIndex((it) => it.top + it.height > this.scroller.scrollTop);
+          i = first === -1 ? direction > 0 ? n - 1 : 0 : direction > 0 ? first - 1 : first;
+        }
+        this.select(this.items[(i + direction + n) % n].id, true, true);
+      }
+    };
+    module2.exports = { DiscussionSidebar: DiscussionSidebar2 };
   }
 });
 
@@ -845,9 +1117,11 @@ var require_protocol_annotations = __commonJS({
       return found === void 0 ? null : { start: found, end: found + quote.length };
     }
     var ProtocolAnnotations = class {
-      constructor(article, originalRows) {
+      constructor(article, originalRows, sidebar = null) {
         this.article = article;
         this.originalRows = originalRows;
+        this.sidebar = sidebar;
+        if (sidebar) return;
         const popup = this.popup = article.ownerDocument.createElement("div");
         popup.className = "council-thread-popup";
         popup.setAttribute("popover", "auto");
@@ -866,6 +1140,7 @@ var require_protocol_annotations = __commonJS({
         article.parentElement.addEventListener("scroll", this.onScroll);
       }
       dispose() {
+        if (this.sidebar) return;
         clearTimeout(this.timer);
         this.article.parentElement?.removeEventListener("scroll", this.onScroll);
         this.popup.remove();
@@ -903,7 +1178,7 @@ var require_protocol_annotations = __commonJS({
         const { article, popup } = this;
         this.marks = /* @__PURE__ */ new Map();
         this.render = render;
-        const openIds = popup.matches(":popover-open") ? this.openIds : null;
+        const openIds = popup?.matches(":popover-open") ? this.openIds : null;
         clearTimeout(this.timer);
         const parents = /* @__PURE__ */ new Set();
         for (const mark of article.querySelectorAll(".council-comment-anchor")) {
@@ -949,11 +1224,17 @@ var require_protocol_annotations = __commonJS({
             for (const thread of threads) if (!this.marks.has(thread.id)) this.marks.set(thread.id, mark);
             mark.textContent = node.data.slice(a, b);
             mark.setAttribute("role", "button");
-            mark.setAttribute("aria-haspopup", "dialog");
             const group = threads.map((r) => r.id).join("/");
             mark.tabIndex = focusable.has(group) ? -1 : 0;
             focusable.add(group);
             const show = (pinned, event) => this.show(mark, threads, from, pinned, event);
+            if (this.sidebar) {
+              this.sidebar.bindMark(mark, threads);
+              fragment.append(mark);
+              raw = b;
+              continue;
+            }
+            mark.setAttribute("aria-haspopup", "dialog");
             mark.onmouseenter = (e) => {
               if (!e.buttons) show(false, e);
             };
@@ -1210,6 +1491,7 @@ var crypto = require("crypto");
 var path = require("path");
 var { button, field, readReviewNote, ensureFolder } = require_controls();
 var discussions = require_discussions();
+var { DiscussionSidebar } = require_discussion_sidebar();
 var historyTools = require_protocol_history();
 var annotationTools = require_protocol_annotations();
 var tableTools = require_reading_tables();
@@ -1504,10 +1786,46 @@ async function saveReviewComment(vault, reviewed, anchor, comment, parent) {
   if (parent) metadata.reply_to = parent.id;
   const raw = "---\n" + stringifyYaml(metadata).trimEnd() + "\n---\n\n" + comment + "\n";
   if (Buffer.byteLength(raw) > 2 * 1024 * 1024) throw Error("评论和引文超过 2 MB，请缩短后重试。");
-  await vault.create(folder + "/" + created.replace(/[:.]/g, "-") + "-" + crypto.randomUUID() + ".md", raw);
+  return vault.create(folder + "/" + created.replace(/[:.]/g, "-") + "-" + crypto.randomUUID() + ".md", raw);
+}
+function commentForm(host, vault, reviewed, headings, anchor, parent, close) {
+  const { quote, section } = anchor;
+  let scope;
+  if (parent) {
+    host.createEl("blockquote", { cls: "council-value", text: parent.body.trim() });
+  } else {
+    const choices = Object.fromEntries([reviewed.whole, ...headings].map((item) => [item, item]));
+    scope = field(host, "评论位置", "section", section, { choices });
+    if (quote) {
+      scope.disabled = true;
+      host.createEl("blockquote", { cls: "council-value", text: quote });
+    }
+  }
+  const input = field(host, parent ? "你的回复" : "你的评论", "comment", "", { multiline: 4 });
+  const actions = host.createDiv({ cls: "council-actions" });
+  const save = button(actions, parent ? "保存回复" : "保存评论", "save-comment", async () => {
+    const message = input.value.trim();
+    if (!message) return;
+    const location = { ...anchor, section: scope?.value ?? section };
+    const file = await saveReviewComment(vault, reviewed, location, message, parent);
+    close(file.basename);
+    new Notice(parent ? "回复已保存" : reviewed.discussion ? "评论已保存" : "评论已保存至所读版本");
+  }, "mod-cta");
+  save.disabled = true;
+  input.addEventListener("input", () => {
+    save.disabled = !input.value.trim();
+  });
+  input.onkeydown = (event) => {
+    if (!event.isComposing && (event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      save.click();
+    }
+  };
+  button(actions, "取消", "cancel-comment", () => close());
+  input.focus({ preventScroll: true });
 }
 var ReviewCommentModal = class extends Modal {
-  constructor(view, reviewed, headings, anchor, parent = null) {
+  constructor(view, reviewed, headings, anchor, parent) {
     super(view.app);
     this.reviewed = reviewed;
     this.headings = headings;
@@ -1517,34 +1835,7 @@ var ReviewCommentModal = class extends Modal {
   onOpen() {
     this.titleEl.setText(this.parent ? "回复评论" : "添加评论");
     this.contentEl.createEl("p", { cls: "council-status", text: this.reviewed.edition });
-    const { quote, section } = this.anchor;
-    let scope;
-    if (this.parent) {
-      this.contentEl.createEl("blockquote", { cls: "council-value", text: this.parent.body.trim() });
-    } else {
-      const choices = Object.fromEntries([this.reviewed.whole, ...this.headings].map((item) => [item, item]));
-      scope = field(this.contentEl, "评论位置", "section", section, { choices });
-      if (quote) {
-        scope.disabled = true;
-        this.contentEl.createEl("blockquote", { cls: "council-value", text: quote });
-      }
-    }
-    const input = field(this.contentEl, this.parent ? "你的回复" : "你的评论", "comment", "", { multiline: 4 });
-    const actions = this.contentEl.createDiv({ cls: "council-actions" });
-    const save = button(actions, this.parent ? "保存回复" : "保存评论", "save-comment", async () => {
-      const message = input.value.trim();
-      if (!message) return;
-      const anchor = { ...this.anchor, section: scope?.value ?? section };
-      await saveReviewComment(this.app.vault, this.reviewed, anchor, message, this.parent);
-      this.close();
-      new Notice(this.parent ? "回复已保存" : this.reviewed.discussion ? "评论已保存" : "评论已保存至所读版本");
-    }, "mod-cta");
-    save.disabled = true;
-    input.addEventListener("input", () => {
-      save.disabled = !input.value.trim();
-    });
-    button(actions, "取消", "cancel-comment", () => this.close());
-    input.focus();
+    commentForm(this.contentEl, this.app.vault, this.reviewed, this.headings, this.anchor, this.parent, () => this.close());
   }
   onClose() {
     this.contentEl.empty();
@@ -1776,6 +2067,8 @@ var ReviewView = class extends FileView {
     await this.display(file);
   }
   async onUnloadFile() {
+    this.sidebar?.dispose();
+    this.sidebar = null;
     this.annotations?.dispose();
     this.annotations = null;
     this.renderTicket = null;
@@ -1803,7 +2096,11 @@ var ReviewView = class extends FileView {
         throw Error("此方案缺少可用于关联评论的方案编号或审阅版本。");
       if (this.renderer) this.removeChild(this.renderer);
       this.renderer = this.addChild(new Component());
-      const scrollTop = discussion && this.reviewed?.id === id ? this.contentEl.scrollTop : 0;
+      const previous = discussion && this.reviewed?.id === id ? this.sidebar : null;
+      const scrollTop = previous?.reader.scrollTop || 0;
+      const editorFocused = previous?.editor.contains(this.contentEl.ownerDocument.activeElement);
+      this.sidebar?.dispose();
+      this.sidebar = null;
       const reviewed = this.reviewed = {
         id,
         edition,
@@ -1829,23 +2126,28 @@ var ReviewView = class extends FileView {
         const headings2 = headingNodes();
         const passage = this.annotationTools.selectedPassage(article, this.tableTools.originalRows, reviewed.whole);
         const anchor = { quote: "", section: reviewed.whole, ...passage };
-        new ReviewCommentModal(this, reviewed, headings2.map((h) => h.textContent), anchor).open();
+        this.writeComment(reviewed, headings2.map((h) => h.textContent), anchor);
       }, "mod-cta");
       add.onmousedown = (event) => event.preventDefault();
-      this.commentList = this.contentEl.createEl("section", { cls: "council-protocol-comments" });
       const jump = (target) => {
         if (!target) return;
-        target.style.scrollMarginTop = controls.offsetHeight + 12 + "px";
+        target.style.scrollMarginTop = (discussion ? 12 : controls.offsetHeight + 12) + "px";
         target.scrollIntoView();
       };
-      this.commentButton = button(controls, "查看评论", "read-comments", () => jump(this.commentList));
       if (discussion) {
+        this.sidebar = new DiscussionSidebar(this.contentEl, controls, article, previous);
+        this.commentList = this.sidebar.list;
+        if (editorFocused) this.sidebar.editor.querySelector("textarea")?.focus({ preventScroll: true });
         button(controls, "编辑正文", "edit-discussion", () => new discussions.DraftModal(this.app, reviewed, body).open());
         button(controls, "丢弃", "discard-discussion", () => new discussions.DiscardModal(this, reviewed).open());
-      } else this.deletedButton = button(controls, "已删除章节", "deleted-sections", async () => {
-        const history = await this.sectionHistory();
-        if (this.reviewed === reviewed) new SectionHistoryModal(this, history).open();
-      });
+      } else {
+        this.commentList = this.contentEl.createEl("section", { cls: "council-protocol-comments" });
+        this.commentButton = button(controls, "查看评论", "read-comments", () => jump(this.commentList));
+        this.deletedButton = button(controls, "已删除章节", "deleted-sections", async () => {
+          const history = await this.sectionHistory();
+          if (this.reviewed === reviewed) new SectionHistoryModal(this, history).open();
+        });
+      }
       await MarkdownRenderer.render(this.app, body, article, file.path, this.renderer);
       if (this.renderTicket !== ticket) return;
       if (discussion && !article.querySelector("h1")) {
@@ -1876,7 +2178,7 @@ var ReviewView = class extends FileView {
         if (discussion) {
           button(row, "评论本节", "comment-section", () => {
             const anchor = { quote: "", section: h.textContent };
-            new ReviewCommentModal(this, reviewed, headingNodes().map((n) => n.textContent), anchor).open();
+            this.writeComment(reviewed, headingNodes().map((n) => n.textContent), anchor);
           });
           progress.get(h)?.(row);
           continue;
@@ -1894,12 +2196,14 @@ var ReviewView = class extends FileView {
       }
       const cleanup = this.tableTools.enableTables(article, setIcon);
       if (cleanup) this.renderer.register(cleanup);
-      this.annotations = new this.annotationTools.ProtocolAnnotations(article, this.tableTools.originalRows);
+      if (scrollTop && this.sidebar) this.sidebar.reader.scrollTop = scrollTop;
+      this.annotations = new this.annotationTools.ProtocolAnnotations(article, this.tableTools.originalRows, this.sidebar);
       await this.loadComments();
-      if (scrollTop && this.renderTicket === ticket) this.contentEl.scrollTop = scrollTop;
     } catch (error) {
       if (this.renderTicket !== ticket) return;
       this.reviewed = null;
+      this.sidebar?.dispose();
+      this.sidebar = null;
       this.contentEl.empty();
       this.contentEl.createEl("p", { text: error.message, attr: { role: "alert" } });
     }
@@ -1952,6 +2256,15 @@ var ReviewView = class extends FileView {
     const byHash = new Map(records.map((record) => [record.hash, record]));
     return this.historyTools.timeline(this.historyTools.orderEditions(records[0], byHash, parents, file.path.startsWith(directory + "/")));
   }
+  writeComment(reviewed, headings, anchor, parent = null) {
+    if (!this.sidebar) return new ReviewCommentModal(this, reviewed, headings, anchor, parent).open();
+    this.sidebar.compose((host) => {
+      commentForm(host, this.app.vault, reviewed, headings, anchor, parent, (saved) => {
+        host.empty();
+        if (saved && this.sidebar?.editor === host) this.sidebar.saved(saved);
+      });
+    });
+  }
   renderComment(container, reviewed, note, nested, showAnchor) {
     const { properties, body } = note;
     const entry = container.createDiv({
@@ -1961,11 +2274,11 @@ var ReviewView = class extends FileView {
     if (!nested && showAnchor) {
       const earlier = properties.content_sha256 !== reviewed.hash;
       const label = reviewed.discussion ? earlier ? "此前的讨论稿" : "当前讨论稿" : properties.protocol_edition;
-      entry.createEl("strong", { text: label + " · " + properties.section });
+      entry.createEl("strong", { text: reviewed.discussion && !earlier ? properties.section : label + " · " + properties.section });
       if (reviewed.discussion) {
         const mark = this.annotations.marks.get(note.id);
-        if (mark) button(entry, "回到原文", "locate-comment", () => {
-          mark.scrollIntoView({ block: "center" });
+        if (mark) button(entry, "定位原文", "locate-comment", () => {
+          this.sidebar.select(note.id, true);
           mark.focus({ preventScroll: true });
         });
         else if (properties.quote || properties.section !== reviewed.whole)
@@ -1981,7 +2294,7 @@ var ReviewView = class extends FileView {
     const actions = entry.createDiv({ cls: "council-actions" });
     button(actions, "回复", "reply-comment", () => {
       const edition = { ...reviewed, hash: properties.content_sha256 };
-      new ReviewCommentModal(this, edition, [], properties, note).open();
+      this.writeComment(edition, [], properties, note);
     });
     button(actions, "删除", "delete-comment", () => new DeleteCommentModal(this.app, reviewed.commentsPath, note).open());
     return entry;
@@ -2000,9 +2313,12 @@ var ReviewView = class extends FileView {
       })));
       if (reviewed !== this.reviewed || this.commentTicket !== ticket) return;
       const notes = all.filter(({ properties: p }) => reviewed.discussion ? p.council_discussion === reviewed.id : p.council_protocol === reviewed.id && p.protocol_edition === reviewed.edition && p.content_sha256 === reviewed.hash);
+      this.sidebar?.startRefresh();
       this.commentList.empty();
-      this.commentList.createEl("h2", { text: reviewed.discussion ? "讨论留言" : "审阅评论" });
-      this.commentButton.setText("查看评论（" + notes.length + "）");
+      if (!this.sidebar) {
+        this.commentList.createEl("h2", { text: "审阅评论" });
+        this.commentButton.setText("查看评论（" + notes.length + "）");
+      }
       if (!notes.length) this.commentList.createEl("p", { cls: "council-status", text: "选中原句后可添加评论，也可以对" + reviewed.whole + "或一个章节留言。" });
       notes.sort((a, b) => new Date(a.properties.created) - new Date(b.properties.created) || a.id.localeCompare(b.id));
       const children = new Map(notes.map((note) => [note.id, []]));
@@ -2029,15 +2345,22 @@ var ReviewView = class extends FileView {
       this.annotations.update(roots, render, reviewed.discussion ? reviewed.hash : null);
       if (render(this.commentList, roots) !== notes.length)
         this.commentList.createEl("p", { attr: { role: "alert" }, text: "部分评论存在循环回复关系，无法显示。" });
+      this.sidebar?.update(notes.length);
     } catch (error) {
       if (reviewed === this.reviewed && this.commentTicket === ticket) {
+        this.sidebar?.startRefresh();
         this.commentList.empty();
         this.commentList.createEl("p", { attr: { role: "alert" }, text: "无法读取审阅评论 · " + error.message });
+        this.sidebar?.update(0);
       }
     }
   }
 };
 var DiscussionView = class extends ReviewView {
+  async onOpen() {
+    await super.onOpen();
+    this.contentEl.addClass("council-discussion-pane");
+  }
   getViewType() {
     return discussions.VIEW;
   }

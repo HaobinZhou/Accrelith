@@ -44,4 +44,15 @@ function sectionKeys(sections) {
     });
 }
 
-module.exports = {HOME, digest, topic, draftPath, prepareDraft, replaceDraft, sectionKeys};
+// Keep the page fixed. Only the margin notes are displaced when several share a line.
+function placeThreads(items, aligned, gap = 10) {
+    const ordered = [...items].sort((a, b) => a.anchor - b.anchor || a.order - b.order);
+    let end = 0;
+    for (const item of ordered) {
+        item.top = Math.max(end, aligned && Number.isFinite(item.anchor) ? item.anchor : 0);
+        end = item.top + item.height + gap;
+    }
+    return {ordered, end};
+}
+
+module.exports = {HOME, digest, topic, draftPath, prepareDraft, replaceDraft, sectionKeys, placeThreads};

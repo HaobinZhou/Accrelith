@@ -89,9 +89,11 @@ function locate(index, props, earlierDraft = false) {
 }
 
 class ProtocolAnnotations {
-    constructor(article, originalRows) {
+    constructor(article, originalRows, sidebar = null) {
         this.article = article;
         this.originalRows = originalRows;
+        this.sidebar = sidebar;
+        if (sidebar) return;
         const popup = this.popup = article.ownerDocument.createElement("div");
         popup.className = "council-thread-popup";
         popup.setAttribute("popover", "auto");
@@ -108,6 +110,7 @@ class ProtocolAnnotations {
         article.parentElement.addEventListener("scroll", this.onScroll);
     }
     dispose() {
+        if (this.sidebar) return;
         clearTimeout(this.timer);
         this.article.parentElement?.removeEventListener("scroll", this.onScroll);
         this.popup.remove();
@@ -144,7 +147,7 @@ class ProtocolAnnotations {
         const {article, popup} = this;
         this.marks = new Map();
         this.render = render;
-        const openIds = popup.matches(":popover-open") ? this.openIds : null;
+        const openIds = popup?.matches(":popover-open") ? this.openIds : null;
         clearTimeout(this.timer);
         const parents = new Set();
         for (const mark of article.querySelectorAll(".council-comment-anchor")) {
@@ -195,11 +198,17 @@ class ProtocolAnnotations {
                 for (const thread of threads) if (!this.marks.has(thread.id)) this.marks.set(thread.id, mark);
                 mark.textContent = node.data.slice(a, b);
                 mark.setAttribute("role", "button");
-                mark.setAttribute("aria-haspopup", "dialog");
                 const group = threads.map(r => r.id).join("/");
                 mark.tabIndex = focusable.has(group) ? -1 : 0;
                 focusable.add(group);
                 const show = (pinned, event) => this.show(mark, threads, from, pinned, event);
+                if (this.sidebar) {
+                    this.sidebar.bindMark(mark, threads);
+                    fragment.append(mark);
+                    raw = b;
+                    continue;
+                }
+                mark.setAttribute("aria-haspopup", "dialog");
                 mark.onmouseenter = e => { if (!e.buttons) show(false, e); };
                 mark.onmouseleave = () => this.leave();
                 mark.onclick = e => {

@@ -15,7 +15,9 @@ Use the installed project helper. The topic is a pair of readable names such as 
 3. Answer each requested point with `discussion reply 'Project/Topic' COMMENT_ID` and the answer on stdin, or use `--text 'Answer'`. Target the exact comment or follow-up. Check the returned `reply_to`. Retrying the same answer for the same parent returns the saved reply.
 4. When asked to revise, send the complete replacement body to `discussion update 'Project/Topic' --previous SHA256` using the hash from the last read. Re-read after a conflict and reconcile intervening changes. Check the result and incoming comments. Keep using the original link.
 
-The desktop plugin opens **讨论区** from its ribbon or the **打开讨论区** command. **新建讨论** starts a topic. The reader can select text, use **评论本节**, follow replies, edit the draft and mark sections as read. Reading progress is local to the device. Changed text reopens the affected section. Quotes from earlier drafts remain in the conversation. A missing or ambiguous passage has no inline mark.
+The desktop plugin opens **讨论区** from its ribbon or the **打开讨论区** command. **新建讨论** starts a topic. The reader can select text, use **评论本节**, edit the draft and mark sections as read. Reading progress is local to the device. Changed text reopens the affected section.
+
+Add comments and replies in the right sidebar. In **随文排列**, each conversation follows its passage. Click an underline to select a thread, click again to cycle through overlapping threads, or click a card to highlight the passage. Use the arrows to move between threads. **全部列表** includes whole-document comments and quotes that no longer have a unique match. Use **评论** to reopen the sidebar or show it over a narrow pane. Submit with the save button or Command/Ctrl + Enter.
 
 ## Finish or discard
 

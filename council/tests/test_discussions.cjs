@@ -44,3 +44,20 @@ test("only changed sections lose their read status after a rewrite or reorder", 
     assert.notEqual(old[2], next[3]);
     assert.deepEqual(old.slice(2), next.slice(2));
 });
+
+const {placeThreads} = require("../../obsidian/council-standards/discussion-tools.cjs");
+
+test("margin notes share paragraph positions without overlapping, compact mode removes gaps", () => {
+    const items = [
+        {anchor:500, height:50, order:4}, {anchor:24, height:80, order:2},
+        {anchor:30, height:50, order:3}, {anchor:24, height:100, order:1}
+    ];
+    const aligned = placeThreads(items, true);
+    assert.deepEqual(aligned.ordered.map(i => i.order), [1,2,3,4]);
+    assert.deepEqual(aligned.ordered.map(i => i.top), [24,134,224,500]);
+    assert.equal(aligned.end, 560);
+    const list = placeThreads([...items, {anchor:Infinity, height:30, order:0}], false);
+    assert.deepEqual(list.ordered.map(i => i.top), [0,110,200,260,320]);
+    assert.equal(list.end, 360);
+    assert.deepEqual(placeThreads([], true), {ordered:[],end:0});
+});
