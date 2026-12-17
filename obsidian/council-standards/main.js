@@ -326,9 +326,9 @@ var require_discussions = __commonJS({
   }
 });
 
-// council-standards/discussion-sidebar.cjs
-var require_discussion_sidebar = __commonJS({
-  "council-standards/discussion-sidebar.cjs"(exports2, module2) {
+// council-standards/comment-sidebar.cjs
+var require_comment_sidebar = __commonJS({
+  "council-standards/comment-sidebar.cjs"(exports2, module2) {
     var { Notice: Notice2, setIcon: setIcon2 } = require("obsidian");
     var { button: button2 } = require_controls();
     var { placeThreads } = require_discussion_tools();
@@ -339,13 +339,13 @@ var require_discussion_sidebar = __commonJS({
       item.title = label;
       return item;
     }
-    var DiscussionSidebar2 = class {
+    var CommentSidebar2 = class {
       constructor(panel, controls, article, previous) {
         this.win = panel.ownerDocument.defaultView;
         this.layout = panel.createDiv({ cls: "council-discussion-layout" });
         this.reader = this.layout.createDiv({ cls: "council-discussion-reader" });
         this.reader.append(article);
-        this.aside = this.layout.createEl("aside", { cls: "council-comment-sidebar", attr: { "aria-label": "讨论稿评论区" } });
+        this.aside = this.layout.createEl("aside", { cls: "council-comment-sidebar", attr: { "aria-label": "评论区" } });
         this.toggle = button2(controls, "评论", "read-comments", () => this.open(this.aside.hidden));
         const header = this.aside.createDiv({ cls: "council-sidebar-header" });
         this.count = header.createEl("strong", { text: "评论" });
@@ -585,7 +585,7 @@ var require_discussion_sidebar = __commonJS({
         this.select(this.items[(i + direction + n) % n].id, true, true);
       }
     };
-    module2.exports = { DiscussionSidebar: DiscussionSidebar2 };
+    module2.exports = { CommentSidebar: CommentSidebar2 };
   }
 });
 
@@ -1117,69 +1117,14 @@ var require_protocol_annotations = __commonJS({
       return found === void 0 ? null : { start: found, end: found + quote.length };
     }
     var ProtocolAnnotations = class {
-      constructor(article, originalRows, sidebar = null) {
+      constructor(article, originalRows, sidebar) {
         this.article = article;
         this.originalRows = originalRows;
         this.sidebar = sidebar;
-        if (sidebar) return;
-        const popup = this.popup = article.ownerDocument.createElement("div");
-        popup.className = "council-thread-popup";
-        popup.setAttribute("popover", "auto");
-        popup.setAttribute("role", "dialog");
-        popup.setAttribute("aria-label", "原文评论");
-        article.after(popup);
-        popup.onmouseenter = () => clearTimeout(this.timer);
-        popup.onmouseleave = () => this.leave();
-        popup.ontoggle = () => {
-          if (!popup.matches(":popover-open")) popup.empty();
-        };
-        popup.addEventListener("click", (e) => {
-          if (e.target.closest(".council-actions button")) popup.hidePopover();
-        }, true);
-        this.onScroll = () => popup.hidePopover();
-        article.parentElement.addEventListener("scroll", this.onScroll);
       }
-      dispose() {
-        if (this.sidebar) return;
-        clearTimeout(this.timer);
-        this.article.parentElement?.removeEventListener("scroll", this.onScroll);
-        this.popup.remove();
-      }
-      leave() {
-        clearTimeout(this.timer);
-        if (!this.pinned) this.timer = setTimeout(() => this.popup.hidePopover(), 220);
-      }
-      show(mark, roots, start, pinned, event) {
-        clearTimeout(this.timer);
-        const popup = this.popup;
-        if (popup.matches(":popover-open") && this.pinned && !pinned) return;
-        this.openStart = start;
-        this.pinned = pinned;
-        this.openIds = roots.map((root) => root.id);
-        popup.empty();
-        const close = popup.createEl("button", { text: "关闭", cls: "council-thread-close" });
-        close.onclick = () => {
-          popup.hidePopover();
-          mark.focus({ preventScroll: true });
-        };
-        this.render(popup, roots);
-        if (!popup.matches(":popover-open")) popup.showPopover();
-        const window2 = mark.ownerDocument.defaultView;
-        const rects = Array.from(mark.getClientRects());
-        const rect = rects.find((r) => event && event.clientY >= r.top && event.clientY <= r.bottom) || mark.getBoundingClientRect();
-        const gap = 4, margin = 8;
-        const left = Math.max(margin, Math.min(rect.left, window2.innerWidth - popup.offsetWidth - margin));
-        const top = rect.bottom + gap + popup.offsetHeight <= window2.innerHeight - margin ? rect.bottom + gap : Math.max(margin, rect.top - popup.offsetHeight - gap);
-        popup.style.left = left + "px";
-        popup.style.top = top + "px";
-        if (event?.type === "keydown") close.focus({ preventScroll: true });
-      }
-      update(roots, render, draftHash = null) {
-        const { article, popup } = this;
-        this.marks = /* @__PURE__ */ new Map();
-        this.render = render;
-        const openIds = popup?.matches(":popover-open") ? this.openIds : null;
-        clearTimeout(this.timer);
+      update(roots, draftHash = null) {
+        const { article } = this;
+        this.sidebar.marks.clear();
         const parents = /* @__PURE__ */ new Set();
         for (const mark of article.querySelectorAll(".council-comment-anchor")) {
           parents.add(mark.parentNode);
@@ -1199,7 +1144,6 @@ var require_protocol_annotations = __commonJS({
           if (range) ranges.push({ ...range, root });
         }
         const focusable = /* @__PURE__ */ new Set();
-        let reopen;
         for (const { node, start, end } of index.parts) {
           const hits = ranges.filter((r) => r.start < end && r.end > start);
           if (!hits.length) continue;
@@ -1221,44 +1165,18 @@ var require_protocol_annotations = __commonJS({
             fragment.append(node.data.slice(raw, a));
             const mark = node.parentElement.namespaceURI === svgNamespace ? node.ownerDocument.createElementNS(svgNamespace, "tspan") : node.ownerDocument.createElement("span");
             mark.setAttribute("class", "council-comment-anchor");
-            for (const thread of threads) if (!this.marks.has(thread.id)) this.marks.set(thread.id, mark);
             mark.textContent = node.data.slice(a, b);
             mark.setAttribute("role", "button");
             const group = threads.map((r) => r.id).join("/");
             mark.tabIndex = focusable.has(group) ? -1 : 0;
             focusable.add(group);
-            const show = (pinned, event) => this.show(mark, threads, from, pinned, event);
-            if (this.sidebar) {
-              this.sidebar.bindMark(mark, threads);
-              fragment.append(mark);
-              raw = b;
-              continue;
-            }
-            mark.setAttribute("aria-haspopup", "dialog");
-            mark.onmouseenter = (e) => {
-              if (!e.buttons) show(false, e);
-            };
-            mark.onmouseleave = () => this.leave();
-            mark.onclick = (e) => {
-              if (e.metaKey || e.ctrlKey || !mark.ownerDocument.getSelection().isCollapsed) return;
-              e.preventDefault();
-              show(true, e);
-            };
-            mark.onkeydown = (e) => {
-              if (e.key !== "Enter" && e.key !== " ") return;
-              e.preventDefault();
-              show(true, e);
-            };
-            if (openIds && from <= this.openStart && this.openStart < to && threads.some((r) => openIds.includes(r.id)))
-              reopen = show;
+            this.sidebar.bindMark(mark, threads);
             fragment.append(mark);
             raw = b;
           }
           fragment.append(node.data.slice(raw));
           node.replaceWith(fragment);
         }
-        if (reopen) reopen(this.pinned);
-        else if (openIds) popup.hidePopover();
       }
     };
     module2.exports = { ProtocolAnnotations, selectedPassage, locate };
@@ -1491,7 +1409,7 @@ var crypto = require("crypto");
 var path = require("path");
 var { button, field, readReviewNote, ensureFolder } = require_controls();
 var discussions = require_discussions();
-var { DiscussionSidebar } = require_discussion_sidebar();
+var { CommentSidebar } = require_comment_sidebar();
 var historyTools = require_protocol_history();
 var annotationTools = require_protocol_annotations();
 var tableTools = require_reading_tables();
@@ -1790,6 +1708,11 @@ async function saveReviewComment(vault, reviewed, anchor, comment, parent) {
 }
 function commentForm(host, vault, reviewed, headings, anchor, parent, close) {
   const { quote, section } = anchor;
+  if (!reviewed.discussion) host.createEl("p", {
+    cls: "council-editor-edition",
+    text: "留言归属 · " + reviewed.edition,
+    attr: { "data-edition": reviewed.edition, "data-hash": reviewed.hash }
+  });
   let scope;
   if (parent) {
     host.createEl("blockquote", { cls: "council-value", text: parent.body.trim() });
@@ -1809,7 +1732,8 @@ function commentForm(host, vault, reviewed, headings, anchor, parent, close) {
     const location = { ...anchor, section: scope?.value ?? section };
     const file = await saveReviewComment(vault, reviewed, location, message, parent);
     close(file.basename);
-    new Notice(parent ? "回复已保存" : reviewed.discussion ? "评论已保存" : "评论已保存至所读版本");
+    const messageType = parent ? "回复" : "评论";
+    new Notice(messageType + "已保存" + (reviewed.discussion ? "" : "至 " + reviewed.edition));
   }, "mod-cta");
   save.disabled = true;
   input.addEventListener("input", () => {
@@ -1824,23 +1748,6 @@ function commentForm(host, vault, reviewed, headings, anchor, parent, close) {
   button(actions, "取消", "cancel-comment", () => close());
   input.focus({ preventScroll: true });
 }
-var ReviewCommentModal = class extends Modal {
-  constructor(view, reviewed, headings, anchor, parent) {
-    super(view.app);
-    this.reviewed = reviewed;
-    this.headings = headings;
-    this.anchor = anchor;
-    this.parent = parent;
-  }
-  onOpen() {
-    this.titleEl.setText(this.parent ? "回复评论" : "添加评论");
-    this.contentEl.createEl("p", { cls: "council-status", text: this.reviewed.edition });
-    commentForm(this.contentEl, this.app.vault, this.reviewed, this.headings, this.anchor, this.parent, () => this.close());
-  }
-  onClose() {
-    this.contentEl.empty();
-  }
-};
 var DeleteCommentModal = class extends Modal {
   constructor(app, commentsPath, note) {
     super(app);
@@ -2069,7 +1976,6 @@ var ReviewView = class extends FileView {
   async onUnloadFile() {
     this.sidebar?.dispose();
     this.sidebar = null;
-    this.annotations?.dispose();
     this.annotations = null;
     this.renderTicket = null;
     this.reviewed = null;
@@ -2096,7 +2002,7 @@ var ReviewView = class extends FileView {
         throw Error("此方案缺少可用于关联评论的方案编号或审阅版本。");
       if (this.renderer) this.removeChild(this.renderer);
       this.renderer = this.addChild(new Component());
-      const previous = discussion && this.reviewed?.id === id ? this.sidebar : null;
+      const previous = this.reviewed?.id === id && this.reviewed.file === file ? this.sidebar : null;
       const scrollTop = previous?.reader.scrollTop || 0;
       const editorFocused = previous?.editor.contains(this.contentEl.ownerDocument.activeElement);
       this.sidebar?.dispose();
@@ -2111,12 +2017,10 @@ var ReviewView = class extends FileView {
         hash: crypto.createHash("sha256").update(source).digest("hex")
       };
       this.historyTask = null;
-      this.annotations?.dispose();
       this.annotations = null;
       this.contentEl.empty();
       const controls = this.contentEl.createDiv({ cls: "council-protocol-controls" });
       if (discussion) {
-        controls.addClass("council-discussion-controls");
         button(controls, "讨论区", "discussions", () => discussions.openBoard(this.app));
         controls.createSpan({ cls: "council-status", text: discussion.project + " · 讨论稿" });
       } else controls.createSpan({ cls: "council-status", text: edition + " · 只读" });
@@ -2129,20 +2033,20 @@ var ReviewView = class extends FileView {
         this.writeComment(reviewed, headings2.map((h) => h.textContent), anchor);
       }, "mod-cta");
       add.onmousedown = (event) => event.preventDefault();
-      const jump = (target) => {
-        if (!target) return;
-        target.style.scrollMarginTop = (discussion ? 12 : controls.offsetHeight + 12) + "px";
-        target.scrollIntoView();
-      };
+      const jump = (target) => target?.scrollIntoView();
+      this.sidebar = new CommentSidebar(this.contentEl, controls, article, previous);
+      this.commentList = this.sidebar.list;
+      const origin = this.sidebar.editor.querySelector(".council-editor-edition");
+      if (origin) {
+        const changed = origin.dataset.hash !== reviewed.hash;
+        origin.setText((changed ? "正文已更新，留言仍归属 · " : "留言归属 · ") + origin.dataset.edition);
+        origin.classList.toggle("is-earlier", changed);
+      }
+      if (editorFocused) this.sidebar.editor.querySelector("textarea")?.focus({ preventScroll: true });
       if (discussion) {
-        this.sidebar = new DiscussionSidebar(this.contentEl, controls, article, previous);
-        this.commentList = this.sidebar.list;
-        if (editorFocused) this.sidebar.editor.querySelector("textarea")?.focus({ preventScroll: true });
         button(controls, "编辑正文", "edit-discussion", () => new discussions.DraftModal(this.app, reviewed, body).open());
         button(controls, "丢弃", "discard-discussion", () => new discussions.DiscardModal(this, reviewed).open());
       } else {
-        this.commentList = this.contentEl.createEl("section", { cls: "council-protocol-comments" });
-        this.commentButton = button(controls, "查看评论", "read-comments", () => jump(this.commentList));
         this.deletedButton = button(controls, "已删除章节", "deleted-sections", async () => {
           const history = await this.sectionHistory();
           if (this.reviewed === reviewed) new SectionHistoryModal(this, history).open();
@@ -2175,11 +2079,11 @@ var ReviewView = class extends FileView {
         row.className = "council-section-heading";
         h.before(row);
         row.append(h);
+        button(row, "评论本节", "comment-section", () => {
+          const anchor = { quote: "", section: h.textContent };
+          this.writeComment(reviewed, headingNodes().map((n) => n.textContent), anchor);
+        });
         if (discussion) {
-          button(row, "评论本节", "comment-section", () => {
-            const anchor = { quote: "", section: h.textContent };
-            this.writeComment(reviewed, headingNodes().map((n) => n.textContent), anchor);
-          });
           progress.get(h)?.(row);
           continue;
         }
@@ -2196,7 +2100,7 @@ var ReviewView = class extends FileView {
       }
       const cleanup = this.tableTools.enableTables(article, setIcon);
       if (cleanup) this.renderer.register(cleanup);
-      if (scrollTop && this.sidebar) this.sidebar.reader.scrollTop = scrollTop;
+      if (scrollTop) this.sidebar.reader.scrollTop = scrollTop;
       this.annotations = new this.annotationTools.ProtocolAnnotations(article, this.tableTools.originalRows, this.sidebar);
       await this.loadComments();
     } catch (error) {
@@ -2257,33 +2161,31 @@ var ReviewView = class extends FileView {
     return this.historyTools.timeline(this.historyTools.orderEditions(records[0], byHash, parents, file.path.startsWith(directory + "/")));
   }
   writeComment(reviewed, headings, anchor, parent = null) {
-    if (!this.sidebar) return new ReviewCommentModal(this, reviewed, headings, anchor, parent).open();
     this.sidebar.compose((host) => {
       commentForm(host, this.app.vault, reviewed, headings, anchor, parent, (saved) => {
         host.empty();
-        if (saved && this.sidebar?.editor === host) this.sidebar.saved(saved);
+        if (saved && this.sidebar?.editor === host && (reviewed.discussion || this.reviewed.hash === reviewed.hash))
+          this.sidebar.saved(saved);
       });
     });
   }
-  renderComment(container, reviewed, note, nested, showAnchor) {
+  renderComment(container, reviewed, note, nested) {
     const { properties, body } = note;
     const entry = container.createDiv({
       cls: nested ? "council-protocol-reply" : "council-protocol-comment",
       attr: { "data-comment-id": note.id }
     });
-    if (!nested && showAnchor) {
+    if (!nested) {
       const earlier = properties.content_sha256 !== reviewed.hash;
-      const label = reviewed.discussion ? earlier ? "此前的讨论稿" : "当前讨论稿" : properties.protocol_edition;
-      entry.createEl("strong", { text: reviewed.discussion && !earlier ? properties.section : label + " · " + properties.section });
-      if (reviewed.discussion) {
-        const mark = this.annotations.marks.get(note.id);
-        if (mark) button(entry, "定位原文", "locate-comment", () => {
-          this.sidebar.select(note.id, true);
-          mark.focus({ preventScroll: true });
-        });
-        else if (properties.quote || properties.section !== reviewed.whole)
-          entry.createEl("small", { cls: "council-status", text: "原文已改或无法唯一定位" });
-      }
+      const origin = reviewed.discussion ? earlier ? "此前的讨论稿" : "" : properties.protocol_edition;
+      entry.createEl("strong", { text: [origin, properties.section].filter(Boolean).join(" · ") });
+      const mark = this.sidebar.marks.get(note.id)?.[0];
+      if (mark) button(entry, "定位原文", "locate-comment", () => {
+        this.sidebar.select(note.id, true);
+        mark.focus({ preventScroll: true });
+      });
+      else if (properties.quote || properties.section !== reviewed.whole)
+        entry.createEl("small", { cls: "council-status", text: "原文已改或无法唯一定位" });
       if (properties.reply_to) entry.createEl("small", { cls: "council-status", text: "原评论暂不可用" });
       if (properties.quote) entry.createEl("blockquote", { cls: "council-value", text: properties.quote });
     }
@@ -2313,39 +2215,26 @@ var ReviewView = class extends FileView {
       })));
       if (reviewed !== this.reviewed || this.commentTicket !== ticket) return;
       const notes = all.filter(({ properties: p }) => reviewed.discussion ? p.council_discussion === reviewed.id : p.council_protocol === reviewed.id && p.protocol_edition === reviewed.edition && p.content_sha256 === reviewed.hash);
-      this.sidebar?.startRefresh();
+      this.sidebar.startRefresh();
       this.commentList.empty();
-      if (!this.sidebar) {
-        this.commentList.createEl("h2", { text: "审阅评论" });
-        this.commentButton.setText("查看评论（" + notes.length + "）");
-      }
       if (!notes.length) this.commentList.createEl("p", { cls: "council-status", text: "选中原句后可添加评论，也可以对" + reviewed.whole + "或一个章节留言。" });
       notes.sort((a, b) => new Date(a.properties.created) - new Date(b.properties.created) || a.id.localeCompare(b.id));
       const children = new Map(notes.map((note) => [note.id, []]));
       const roots = [];
       for (const note of notes) (children.get(note.properties.reply_to) || roots).push(note);
-      const render = (container, threads) => {
-        const pending = threads.map((note) => ({ note, parent: container })).reverse();
-        let count = 0;
-        while (pending.length) {
-          const { note, parent } = pending.pop();
-          const entry = this.renderComment(
-            parent,
-            reviewed,
-            note,
-            parent !== container,
-            container === this.commentList
-          );
-          count++;
-          const replies = children.get(note.id);
-          for (let i = replies.length - 1; i >= 0; i--) pending.push({ note: replies[i], parent: entry });
-        }
-        return count;
-      };
-      this.annotations.update(roots, render, reviewed.discussion ? reviewed.hash : null);
-      if (render(this.commentList, roots) !== notes.length)
+      this.annotations.update(roots, reviewed.discussion ? reviewed.hash : null);
+      const pending = roots.map((note) => ({ note, parent: this.commentList })).reverse();
+      let count = 0;
+      while (pending.length) {
+        const { note, parent } = pending.pop();
+        const entry = this.renderComment(parent, reviewed, note, parent !== this.commentList);
+        count++;
+        const replies = children.get(note.id);
+        for (let i = replies.length - 1; i >= 0; i--) pending.push({ note: replies[i], parent: entry });
+      }
+      if (count !== notes.length)
         this.commentList.createEl("p", { attr: { role: "alert" }, text: "部分评论存在循环回复关系，无法显示。" });
-      this.sidebar?.update(notes.length);
+      this.sidebar.update(notes.length);
     } catch (error) {
       if (reviewed === this.reviewed && this.commentTicket === ticket) {
         this.sidebar?.startRefresh();
@@ -2357,10 +2246,6 @@ var ReviewView = class extends FileView {
   }
 };
 var DiscussionView = class extends ReviewView {
-  async onOpen() {
-    await super.onOpen();
-    this.contentEl.addClass("council-discussion-pane");
-  }
   getViewType() {
     return discussions.VIEW;
   }

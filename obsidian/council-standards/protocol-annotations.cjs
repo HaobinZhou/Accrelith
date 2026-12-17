@@ -89,66 +89,14 @@ function locate(index, props, earlierDraft = false) {
 }
 
 class ProtocolAnnotations {
-    constructor(article, originalRows, sidebar = null) {
+    constructor(article, originalRows, sidebar) {
         this.article = article;
         this.originalRows = originalRows;
         this.sidebar = sidebar;
-        if (sidebar) return;
-        const popup = this.popup = article.ownerDocument.createElement("div");
-        popup.className = "council-thread-popup";
-        popup.setAttribute("popover", "auto");
-        popup.setAttribute("role", "dialog");
-        popup.setAttribute("aria-label", "原文评论");
-        article.after(popup);
-        popup.onmouseenter = () => clearTimeout(this.timer);
-        popup.onmouseleave = () => this.leave();
-        popup.ontoggle = () => { if (!popup.matches(":popover-open")) popup.empty(); };
-        popup.addEventListener("click", e => {
-            if (e.target.closest(".council-actions button")) popup.hidePopover();
-        }, true);
-        this.onScroll = () => popup.hidePopover();
-        article.parentElement.addEventListener("scroll", this.onScroll);
     }
-    dispose() {
-        if (this.sidebar) return;
-        clearTimeout(this.timer);
-        this.article.parentElement?.removeEventListener("scroll", this.onScroll);
-        this.popup.remove();
-    }
-    leave() {
-        clearTimeout(this.timer);
-        if (!this.pinned) this.timer = setTimeout(() => this.popup.hidePopover(), 220);
-    }
-    show(mark, roots, start, pinned, event) {
-        clearTimeout(this.timer);
-        const popup = this.popup;
-        if (popup.matches(":popover-open") && this.pinned && !pinned) return;
-        this.openStart = start;
-        this.pinned = pinned;
-        this.openIds = roots.map(root => root.id);
-        popup.empty();
-        const close = popup.createEl("button", {text:"关闭", cls:"council-thread-close"});
-        close.onclick = () => { popup.hidePopover(); mark.focus({preventScroll:true}); };
-        this.render(popup, roots);
-        if (!popup.matches(":popover-open")) popup.showPopover();
-        const window = mark.ownerDocument.defaultView;
-        const rects = Array.from(mark.getClientRects());
-        const rect = rects.find(r => event && event.clientY >= r.top && event.clientY <= r.bottom)
-            || mark.getBoundingClientRect();
-        const gap = 4, margin = 8;
-        const left = Math.max(margin, Math.min(rect.left, window.innerWidth - popup.offsetWidth - margin));
-        const top = rect.bottom + gap + popup.offsetHeight <= window.innerHeight - margin
-            ? rect.bottom + gap : Math.max(margin, rect.top - popup.offsetHeight - gap);
-        popup.style.left = left + "px";
-        popup.style.top = top + "px";
-        if (event?.type === "keydown") close.focus({preventScroll:true});
-    }
-    update(roots, render, draftHash = null) {
-        const {article, popup} = this;
-        this.marks = new Map();
-        this.render = render;
-        const openIds = popup?.matches(":popover-open") ? this.openIds : null;
-        clearTimeout(this.timer);
+    update(roots, draftHash = null) {
+        const {article} = this;
+        this.sidebar.marks.clear();
         const parents = new Set();
         for (const mark of article.querySelectorAll(".council-comment-anchor")) {
             parents.add(mark.parentNode);
@@ -170,7 +118,6 @@ class ProtocolAnnotations {
             if (range) ranges.push({...range, root});
         }
         const focusable = new Set();
-        let reopen;
         for (const {node, start, end} of index.parts) {
             const hits = ranges.filter(r => r.start < end && r.end > start);
             if (!hits.length) continue;
@@ -195,42 +142,18 @@ class ProtocolAnnotations {
                     ? node.ownerDocument.createElementNS(svgNamespace, "tspan")
                     : node.ownerDocument.createElement("span");
                 mark.setAttribute("class", "council-comment-anchor");
-                for (const thread of threads) if (!this.marks.has(thread.id)) this.marks.set(thread.id, mark);
                 mark.textContent = node.data.slice(a, b);
                 mark.setAttribute("role", "button");
                 const group = threads.map(r => r.id).join("/");
                 mark.tabIndex = focusable.has(group) ? -1 : 0;
                 focusable.add(group);
-                const show = (pinned, event) => this.show(mark, threads, from, pinned, event);
-                if (this.sidebar) {
-                    this.sidebar.bindMark(mark, threads);
-                    fragment.append(mark);
-                    raw = b;
-                    continue;
-                }
-                mark.setAttribute("aria-haspopup", "dialog");
-                mark.onmouseenter = e => { if (!e.buttons) show(false, e); };
-                mark.onmouseleave = () => this.leave();
-                mark.onclick = e => {
-                    if (e.metaKey || e.ctrlKey || !mark.ownerDocument.getSelection().isCollapsed) return;
-                    e.preventDefault();
-                    show(true, e);
-                };
-                mark.onkeydown = e => {
-                    if (e.key !== "Enter" && e.key !== " ") return;
-                    e.preventDefault();
-                    show(true, e);
-                };
-                if (openIds && from <= this.openStart && this.openStart < to && threads.some(r => openIds.includes(r.id)))
-                    reopen = show;
+                this.sidebar.bindMark(mark, threads);
                 fragment.append(mark);
                 raw = b;
             }
             fragment.append(node.data.slice(raw));
             node.replaceWith(fragment);
         }
-        if (reopen) reopen(this.pinned);
-        else if (openIds) popup.hidePopover();
     }
 }
 

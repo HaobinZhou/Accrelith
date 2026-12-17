@@ -55,6 +55,12 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
             } while (Date.now() < end);
             throw Error("Missing on desktop: " + label + " (" + leaf.view.getViewType() + ")");
         };
+        const sidebar = () => leaf.view.contentEl.querySelector(".council-comment-sidebar");
+        const editor = () => sidebar()?.querySelector(".council-side-editor");
+        const shows = (view, n) => view.sidebar?.toggle.textContent === "评论（" + n + "）";
+        const marker = ".council-comment-anchor";
+        const activeId = () =>
+            sidebar().querySelector(".council-protocol-comment.is-current")?.dataset.commentId;
         let file, snapshot, historyLeaf;
         try {
             if (!vault.getAbstractFileByPath("Protocols")) await vault.createFolder("Protocols");
@@ -64,6 +70,16 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
             const article = await wait(() => leaf.view.contentEl.querySelector("article p"),
                 "opening a note from the vault");
             const openType = leaf.view.getViewType();
+            await wait(() => shows(leaf.view, 0), "Protocol sidebar");
+            const {layout, reader} = leaf.view.sidebar;
+            const unwanted = ".council-protocol-comments,.council-thread-popup," +
+                "[data-council-action=next-unread]," +
+                "[data-council-action=edit-discussion],[data-council-action=discard-discussion]";
+            if (!sidebar() || leaf.view.contentEl.querySelector(unwanted))
+                throw Error("Expected only the shared comment UI and Protocol controls");
+            if (layout.clientWidth >= 770 && (sidebar().hidden ||
+                sidebar().getBoundingClientRect().left < reader.getBoundingClientRect().right))
+                throw Error("The margin must sit to the right of the text");
             const noEditor = !leaf.view.contentEl.querySelector(".cm-editor,[contenteditable=true]");
             const checkBox = leaf.view.contentEl.querySelector("article input[type=checkbox]");
             const locked = !checkBox || checkBox.disabled;
@@ -80,32 +96,42 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
             const anchor = annotationTools.selectedPassage(annotations.article, tableTools.originalRows);
             if (anchor.quote?.replace(/\s/g, "") !== "核查原文保留出处" || !chars || !width)
                 throw Error("Mermaid label was not selectable");
+            click(leaf.view.contentEl, "add-comment");
+            const diagram = editor().querySelector("textarea");
+            diagram.value = "核对图中文字";
+            diagram.dispatchEvent(new Event("input", {bubbles:true}));
+            click(editor(), "save-comment");
+            await wait(() => shows(leaf.view, 1) && label.querySelector(marker), "diagram annotation");
+            const diagramNote = vault.getAbstractFileByPath(comments).children[0];
             selection.removeAllRanges();
-            const thread = {id:"diagram", properties:anchor};
-            for (const threads of [[thread], [thread], []]) {
-                annotations.update(threads, popup => popup.setText("核对图中文字"));
-                const mark = label.querySelector(".council-comment-anchor");
-                if (!!mark !== !!threads.length || label.getNumberOfChars() !== chars ||
+            const checkLabel = marked => {
+                if (!!label.querySelector(marker) !== marked || label.getNumberOfChars() !== chars ||
                     Math.abs(label.getComputedTextLength() - width) > 0.1)
                     throw Error("Adding, refreshing or clearing a comment changed the rendered Mermaid text");
-                if (mark) {
-                    mark.dispatchEvent(new MouseEvent("click", {bubbles:true}));
-                    if (!annotations.popup.matches(":popover-open")) throw Error("Missing diagram comment");
-                    annotations.popup.hidePopover();
-                }
-            }
+            };
+            checkLabel(true);
+            await leaf.view.loadComments();
+            checkLabel(true);
+            click(sidebar(), "close-comments");
+            label.querySelector(marker).dispatchEvent(new MouseEvent("click", {bubbles:true}));
+            if (sidebar().hidden || activeId() !== diagramNote.basename)
+                throw Error("Clicking a diagram label must open its comment in the sidebar");
+            await vault.delete(diagramNote);
+            await wait(() => shows(leaf.view, 0), "removing the diagram comment");
+            checkLabel(false);
             selectedRange.selectNodeContents(article);
             selection.removeAllRanges();
             selection.addRange(selectedRange);
             click(leaf.view.contentEl, "add-comment");
-            const input = await wait(() => document.querySelector('[data-council-field=comment]'),
+            const input = await wait(() => editor()?.querySelector('[data-council-field=comment]'),
                 "comment form");
-            const modal = input.closest(".modal");
-            const quote = modal.querySelector("blockquote")?.textContent;
-            const section = modal.querySelector('[data-council-field=section]').value;
+            if (!editor().querySelector(".council-editor-edition")?.textContent.includes("第一稿"))
+                throw Error("The comment editor must identify the edition being reviewed");
+            const quote = editor().querySelector("blockquote")?.textContent;
+            const section = editor().querySelector('[data-council-field=section]').value;
             input.value = "这一条需要说明。";
             input.dispatchEvent(new Event("input", {bubbles:true}));
-            click(modal, "save-comment");
+            click(editor(), "save-comment");
             await wait(() => leaf.view.contentEl.querySelector(".council-protocol-comment"), "saved comment");
             const unchanged = await vault.read(file) === source;
             const folderEntry = vault.getAbstractFileByPath(comments);
@@ -125,30 +151,28 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
             let discussionLeaf = leaf;
             const findTurn = id =>
                 discussionLeaf.view.commentList?.querySelector('[data-comment-id="' + id + '"]');
-            const marker = ".council-comment-anchor", box = ".council-thread-popup:popover-open";
-            const shows = (view, n) => view.commentButton?.textContent === "查看评论（" + n + "）";
             const turn = await wait(() => findTurn(answer), "agent reply arriving in the open desktop");
             if (turn.parentElement !== findTurn("legacy-target") ||
                 !turn.querySelector(".council-comment-author").textContent.includes("Codex"))
                 throw Error("The answer must be attributed to Codex under the exact legacy comment");
             const parts = [...article.querySelectorAll(marker)];
             if (parts.map(p => p.textContent).join("") !== selected ||
-                getComputedStyle(parts[0]).textDecorationStyle !== "dashed" ||
+                !getComputedStyle(parts[0]).textDecorationLine.includes("underline") ||
                 !article.querySelector("em"))
                 throw Error("The underline must cover the selected formatted passage");
             parts[0].dispatchEvent(new MouseEvent("mouseenter"));
-            const hover = await wait(() => leaf.view.contentEl.querySelector(box), "hover conversation");
-            if (!hover.querySelector('[data-comment-id="' + firstComment.basename + '"]'))
+            if (!findTurn(firstComment.basename).classList.contains("is-linked") ||
+                !findTurn("legacy-target").classList.contains("is-linked"))
                 throw Error("Both conversations on the same text must be available");
-            click(hover.querySelector('[data-comment-id="' + answer + '"]'), "reply-comment");
-            const followUp = await wait(() => document.querySelector('[data-council-field=comment]'),
+            parts[0].dispatchEvent(new MouseEvent("mouseleave"));
+            click(findTurn(answer), "reply-comment");
+            const followUp = await wait(() => editor()?.querySelector('[data-council-field=comment]'),
                 "reply form");
-            const replyModal = followUp.closest(".modal");
-            if (replyModal.querySelector("blockquote").textContent !== "第一条机器答复。")
+            if (editor().querySelector("blockquote").textContent !== "第一条机器答复。")
                 throw Error("Wrong parent");
             followUp.value = "继续追问。";
             followUp.dispatchEvent(new Event("input", {bubbles:true}));
-            click(replyModal, "save-comment");
+            click(editor(), "save-comment");
             const directReply = ":scope > .council-protocol-reply";
             const question = await wait(() => findTurn(answer)?.querySelector(directReply),
                 "researcher's follow-up");
@@ -161,11 +185,17 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
                 discussionLeaf.view.commentList?.querySelectorAll(".council-protocol-comment").length === 2;
             await wait(intact, "four-turn conversation on the correct root");
             selection.removeAllRanges();
+            click(sidebar(), "close-comments");
             article.querySelector(marker).click();
-            const pinned = await wait(() => leaf.view.contentEl.querySelector(box), "clicked conversation");
-            if (!pinned.querySelector('[data-comment-id="' + last + '"]'))
-                throw Error("Latest reply missing from the inline conversation");
-            pinned.querySelector(".council-thread-close").click();
+            const firstActive = activeId();
+            article.querySelector(marker).click();
+            const targets = new Set([firstActive, activeId()]);
+            if (sidebar().hidden || !targets.has(firstComment.basename) || !targets.has("legacy-target") ||
+                !findTurn("legacy-target").contains(findTurn(last)))
+                throw Error("Clicking the same quote must cycle through both conversations and keep replies");
+            click(findTurn("legacy-target"), "locate-comment");
+            if (!article.querySelector(marker + ".is-current") || activeId() !== "legacy-target")
+                throw Error("The card must highlight the original passage");
             const hash = stored.match(/^content_sha256: ["']?([a-f0-9]{64})/m)[1];
             if (!vault.getAbstractFileByPath("Protocols/维护资料/历史版本"))
                 await vault.createFolder("Protocols/维护资料/历史版本");
@@ -177,6 +207,11 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
             await wait(() => leaf.view.contentEl.querySelector(".council-protocol-comment"),
                 "comment after reopen");
             await wait(intact, "thread after reopen");
+            click(leaf.view.contentEl.querySelector(".council-section-heading"), "comment-section");
+            const pending = editor().querySelector("textarea");
+            pending.value = "写到一半收到新版本。";
+            pending.dispatchEvent(new Event("input", {bubbles:true}));
+            const earlierFiles = new Set(folderEntry.children);
             await vault.modify(file, source.replace("第一稿", "第二稿").replace("旧方法", "新方法")
                 .replace("第一稿出处", "第二稿出处").replace("example.org/old", "example.org/new")
                 .replace("按月复查。[^retired]", "按月复查。")
@@ -186,6 +221,19 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
                 .replace("各*观察月*分别入组。", "更新研究对象。").replace(removedSection, ""));
             await wait(() => shows(leaf.view, 0) && !leaf.view.contentEl.querySelector(marker),
                 "old comments and marks hidden in revised edition");
+            const warning = editor().querySelector(".council-editor-edition.is-earlier")?.textContent;
+            if (!warning?.includes("第一稿") || editor().querySelector("textarea")?.value !== pending.value)
+                throw Error("A new edition must preserve the draft and show its original edition");
+            click(editor(), "save-comment");
+            const late = await wait(() => !editor().querySelector("textarea") &&
+                folderEntry.children.find(file => !earlierFiles.has(file)), "comment saved after revision");
+            const lateText = await vault.read(late);
+            await leaf.view.loadComments();
+            if (!lateText.includes(hash) || !lateText.includes("第一稿") || !lateText.includes("研究对象") ||
+                !lateText.includes(pending.value) || !shows(leaf.view, 0))
+                throw Error("Saving a pending comment must not attach it to the newer text");
+            await vault.delete(late);
+            await leaf.view.loadComments();
             const repeated = [...leaf.view.contentEl.querySelectorAll("article p")]
                 .find(p => p.textContent === "重复定位。重复定位。");
             const second = document.createRange();
@@ -194,12 +242,11 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
             selection.removeAllRanges();
             selection.addRange(second);
             click(leaf.view.contentEl, "add-comment");
-            const newForm = await wait(() => fixtureModal(".modal:has([data-council-field=comment])"),
+            const newInput = await wait(() => editor()?.querySelector('[data-council-field=comment]'),
                 "second comment form");
-            const newInput = newForm.querySelector('[data-council-field=comment]');
             newInput.value = "第二处的新版评论";
             newInput.dispatchEvent(new Event("input", {bubbles:true}));
-            click(newForm, "save-comment");
+            click(editor(), "save-comment");
             await wait(() => shows(leaf.view, 1) && repeated.querySelector(marker),
                 "new edition mark");
             if (repeated.firstChild.textContent !== "重复定位。" ||
@@ -223,11 +270,16 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
                 leaf.view.contentEl.querySelector("h1 " + marker)) throw Error("Incorrect section underline");
             selection.removeAllRanges();
             repeated.querySelector(marker).click();
-            const shared = leaf.view.contentEl.querySelector(box);
-            if (shared?.querySelectorAll("[data-comment-id]").length !== 2 ||
-                !shared.querySelector('[data-comment-id="overlap"]'))
+            const shared = new Set([activeId()]);
+            repeated.querySelector(marker).click();
+            shared.add(activeId());
+            if (!shared.has(currentId) || !shared.has("overlap") || findTurn("other-hash"))
                 throw Error("Incorrect overlapping threads");
-            shared.querySelector(".council-thread-close").click();
+            if (!findTurn("whole").hidden || leaf.view.sidebar.other.hidden)
+                throw Error("The margin must offer a separate link for whole-document comments");
+            click(sidebar(), "other-comments");
+            if (findTurn("whole").hidden || activeId() !== "whole" || leaf.view.sidebar.mode.value !== "list")
+                throw Error("The complete list must reveal whole-document comments");
             for (const extra of extras) await vault.delete(extra);
             await wait(() => shows(leaf.view, 1) && !leaf.view.contentEl.querySelector("h2 " + marker),
                 "removing temporary section and overlap annotations");
@@ -302,7 +354,8 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
             await historyLeaf.openFile(snapshot);
             discussionLeaf = historyLeaf;
             await wait(intact, "original conversation in the archived edition");
-            if (findTurn(currentId) || !shows(historyLeaf.view, 5))
+            if (findTurn(currentId) || !shows(historyLeaf.view, 5) ||
+                !historyLeaf.view.contentEl.querySelector(".council-comment-sidebar")?.contains(findTurn(last)))
                 throw Error("The archive must show only its own messages");
             const original = historyLeaf.view.contentEl.querySelector("article p").textContent;
             const openDelete = async entry => {
@@ -341,8 +394,6 @@ def test_protocol_is_read_only_and_comments_follow_the_quoted_edition(tmp_path):
             fixtureModal(".modal:has([data-council-action=cancel-delete-comment])")
                 ?.querySelector('[data-council-action=cancel-delete-comment]').click();
             if (fixtureModal(".council-section-modal")) closeHistory();
-            const modal = document.querySelector('[data-council-field=comment]')?.closest(".modal");
-            modal?.querySelector('[data-council-action=cancel-comment]')?.click();
             if (historyLeaf && historyLeaf !== leaf) historyLeaf.detach();
             leaf.detach();
             if (previous) workspace.setActiveLeaf(previous, {focus:true});

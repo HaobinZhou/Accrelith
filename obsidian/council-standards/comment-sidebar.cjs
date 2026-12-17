@@ -12,13 +12,13 @@ function iconButton(parent, label, action, icon, handler) {
 
 // The document and its margin have separate scroll ranges. Crowded conversations
 // may be taller than the text. Reading the margin must never drag the page along.
-class DiscussionSidebar {
+class CommentSidebar {
     constructor(panel, controls, article, previous) {
         this.win = panel.ownerDocument.defaultView;
         this.layout = panel.createDiv({cls:"council-discussion-layout"});
         this.reader = this.layout.createDiv({cls:"council-discussion-reader"});
         this.reader.append(article);
-        this.aside = this.layout.createEl("aside", {cls:"council-comment-sidebar", attr:{"aria-label":"讨论稿评论区"}});
+        this.aside = this.layout.createEl("aside", {cls:"council-comment-sidebar", attr:{"aria-label":"评论区"}});
         this.toggle = button(controls, "评论", "read-comments", () => this.open(this.aside.hidden));
         const header = this.aside.createDiv({cls:"council-sidebar-header"});
         this.count = header.createEl("strong", {text:"评论"});
@@ -266,4 +266,4 @@ class DiscussionSidebar {
     }
 }
 
-module.exports = {DiscussionSidebar};
+module.exports = {CommentSidebar};

@@ -103,7 +103,7 @@ Now it’s Friday again. You open a fresh chat.
 To see the workflow in your own study, start a Codex chat in the project and say **“Use `$accrelith` to manage this project.”** Here are two requests you can try.
 
 - **“Draft a Standard for checking axis units before submission and give me its Obsidian link.”** Review the wording and scope in Obsidian and confirm the version you want Codex to apply.
-- **“Publish the current study Protocol to my vault for comments.”** Open the review copy under `Protocols/`, select a passage and comment on it. The comment stays with the edition you read. Ask Codex to address it and bring the revised edition back for review. [Protocol review](skills/accrelith/references/protocols.md)
+- **“Publish the current study Protocol to my vault for comments.”** Open the review copy under `Protocols/`. Select a passage and click **添加评论**, or choose **评论本节** beside a heading. Write and reply in the right sidebar. Click a card to return to the passage. Current and archived editions each show their own conversations. Ask Codex to address your comments and bring the revised edition back for review. [Protocol review](skills/accrelith/references/protocols.md)
 
 </details>
 

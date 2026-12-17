@@ -88,7 +88,7 @@ def test_sort_and_filter_rendered_tables():
             choose(t,1,"连续");
             const quote = anchor(rows[3].cells[2].firstChild, rows[1].cells[0].firstChild);
             ensure(quote.quote_ranges?.length === 2, "multi-row quote in a sorted, filtered table");
-            view.annotations.update([{id:"synthetic",properties:quote}], () => {});
+            view.annotations.update([{id:"synthetic",properties:quote}]);
             ensure(rows[3].cells[2].querySelector(".council-comment-anchor") &&
                 rows[1].cells[0].querySelector(".council-comment-anchor") &&
                 !rows[2].querySelector(".council-comment-anchor"), "highlighted incorrect cells");

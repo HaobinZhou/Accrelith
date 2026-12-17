@@ -8,7 +8,7 @@ const crypto = require("crypto");
 const path = require("path");
 const {button, field, readReviewNote, ensureFolder} = require("./controls.cjs");
 const discussions = require("./discussions.cjs");
-const {DiscussionSidebar} = require("./discussion-sidebar.cjs");
+const {CommentSidebar} = require("./comment-sidebar.cjs");
 const historyTools = require("./protocol-history.cjs");
 const annotationTools = require("./protocol-annotations.cjs");
 const tableTools = require("./reading-tables.cjs");
@@ -274,6 +274,8 @@ async function saveReviewComment(vault, reviewed, anchor, comment, parent) {
 
 function commentForm(host, vault, reviewed, headings, anchor, parent, close) {
     const {quote, section} = anchor;
+    if (!reviewed.discussion) host.createEl("p", {cls:"council-editor-edition", text:"留言归属 · " + reviewed.edition,
+        attr:{"data-edition":reviewed.edition, "data-hash":reviewed.hash}});
     let scope;
     if (parent) {
         host.createEl("blockquote", {cls:"council-value", text:parent.body.trim()});
@@ -293,7 +295,8 @@ function commentForm(host, vault, reviewed, headings, anchor, parent, close) {
         const location = {...anchor, section:scope?.value ?? section};
         const file = await saveReviewComment(vault, reviewed, location, message, parent);
         close(file.basename);
-        new Notice(parent ? "回复已保存" : reviewed.discussion ? "评论已保存" : "评论已保存至所读版本");
+        const messageType = parent ? "回复" : "评论";
+        new Notice(messageType + "已保存" + (reviewed.discussion ? "" : "至 " + reviewed.edition));
     }, "mod-cta");
     save.disabled = true;
     input.addEventListener("input", () => { save.disabled = !input.value.trim(); });
@@ -305,22 +308,6 @@ function commentForm(host, vault, reviewed, headings, anchor, parent, close) {
     };
     button(actions, "取消", "cancel-comment", () => close());
     input.focus({preventScroll:true});
-}
-
-class ReviewCommentModal extends Modal {
-    constructor(view, reviewed, headings, anchor, parent) {
-        super(view.app);
-        this.reviewed = reviewed;
-        this.headings = headings;
-        this.anchor = anchor;
-        this.parent = parent;
-    }
-    onOpen() {
-        this.titleEl.setText(this.parent ? "回复评论" : "添加评论");
-        this.contentEl.createEl("p", {cls:"council-status", text:this.reviewed.edition});
-        commentForm(this.contentEl, this.app.vault, this.reviewed, this.headings, this.anchor, this.parent, () => this.close());
-    }
-    onClose() { this.contentEl.empty(); }
 }
 
 class DeleteCommentModal extends Modal {
@@ -531,7 +518,6 @@ class ReviewView extends FileView {
     async onUnloadFile() {
         this.sidebar?.dispose();
         this.sidebar = null;
-        this.annotations?.dispose();
         this.annotations = null;
         this.renderTicket = null;
         this.reviewed = null;
@@ -556,7 +542,7 @@ class ReviewView extends FileView {
                 throw Error("此方案缺少可用于关联评论的方案编号或审阅版本。");
             if (this.renderer) this.removeChild(this.renderer);
             this.renderer = this.addChild(new Component());
-            const previous = discussion && this.reviewed?.id === id ? this.sidebar : null;
+            const previous = this.reviewed?.id === id && this.reviewed.file === file ? this.sidebar : null;
             const scrollTop = previous?.reader.scrollTop || 0;
             const editorFocused = previous?.editor.contains(this.contentEl.ownerDocument.activeElement);
             this.sidebar?.dispose();
@@ -565,12 +551,10 @@ class ReviewView extends FileView {
                 commentsPath:discussion ? discussion.folder + "/评论" : PROTOCOL_COMMENTS + "/" + id,
                 whole:discussion ? "整篇讨论" : "整篇方案", hash:crypto.createHash("sha256").update(source).digest("hex")};
             this.historyTask = null;
-            this.annotations?.dispose();
             this.annotations = null;
             this.contentEl.empty();
             const controls = this.contentEl.createDiv({cls:"council-protocol-controls"});
             if (discussion) {
-                controls.addClass("council-discussion-controls");
                 button(controls, "讨论区", "discussions", () => discussions.openBoard(this.app));
                 controls.createSpan({cls:"council-status", text:discussion.project + " · 讨论稿"});
             } else controls.createSpan({cls:"council-status", text:edition + " · 只读"});
@@ -583,20 +567,20 @@ class ReviewView extends FileView {
                 this.writeComment(reviewed, headings.map(h => h.textContent), anchor);
             }, "mod-cta");
             add.onmousedown = event => event.preventDefault();
-            const jump = target => {
-                if (!target) return;
-                target.style.scrollMarginTop = (discussion ? 12 : controls.offsetHeight + 12) + "px";
-                target.scrollIntoView();
-            };
+            const jump = target => target?.scrollIntoView();
+            this.sidebar = new CommentSidebar(this.contentEl, controls, article, previous);
+            this.commentList = this.sidebar.list;
+            const origin = this.sidebar.editor.querySelector(".council-editor-edition");
+            if (origin) {
+                const changed = origin.dataset.hash !== reviewed.hash;
+                origin.setText((changed ? "正文已更新，留言仍归属 · " : "留言归属 · ") + origin.dataset.edition);
+                origin.classList.toggle("is-earlier", changed);
+            }
+            if (editorFocused) this.sidebar.editor.querySelector("textarea")?.focus({preventScroll:true});
             if (discussion) {
-                this.sidebar = new DiscussionSidebar(this.contentEl, controls, article, previous);
-                this.commentList = this.sidebar.list;
-                if (editorFocused) this.sidebar.editor.querySelector("textarea")?.focus({preventScroll:true});
                 button(controls, "编辑正文", "edit-discussion", () => new discussions.DraftModal(this.app, reviewed, body).open());
                 button(controls, "丢弃", "discard-discussion", () => new discussions.DiscardModal(this, reviewed).open());
             } else {
-                this.commentList = this.contentEl.createEl("section", {cls:"council-protocol-comments"});
-                this.commentButton = button(controls, "查看评论", "read-comments", () => jump(this.commentList));
                 this.deletedButton = button(controls, "已删除章节", "deleted-sections", async () => {
                     const history = await this.sectionHistory();
                     if (this.reviewed === reviewed) new SectionHistoryModal(this, history).open();
@@ -625,11 +609,11 @@ class ReviewView extends FileView {
                 const row = h.ownerDocument.createElement("div");
                 row.className = "council-section-heading";
                 h.before(row); row.append(h);
+                button(row, "评论本节", "comment-section", () => {
+                    const anchor = {quote:"", section:h.textContent};
+                    this.writeComment(reviewed, headingNodes().map(n => n.textContent), anchor);
+                });
                 if (discussion) {
-                    button(row, "评论本节", "comment-section", () => {
-                        const anchor = {quote:"", section:h.textContent};
-                        this.writeComment(reviewed, headingNodes().map(n => n.textContent), anchor);
-                    });
                     progress.get(h)?.(row);
                     continue;
                 }
@@ -646,7 +630,7 @@ class ReviewView extends FileView {
             }
             const cleanup = this.tableTools.enableTables(article, setIcon);
             if (cleanup) this.renderer.register(cleanup);
-            if (scrollTop && this.sidebar) this.sidebar.reader.scrollTop = scrollTop;
+            if (scrollTop) this.sidebar.reader.scrollTop = scrollTop;
             this.annotations = new this.annotationTools.ProtocolAnnotations(article, this.tableTools.originalRows, this.sidebar);
             await this.loadComments();
         } catch (error) {
@@ -705,31 +689,29 @@ class ReviewView extends FileView {
         return this.historyTools.timeline(this.historyTools.orderEditions(records[0], byHash, parents, file.path.startsWith(directory + "/")));
     }
     writeComment(reviewed, headings, anchor, parent = null) {
-        if (!this.sidebar) return new ReviewCommentModal(this, reviewed, headings, anchor, parent).open();
         this.sidebar.compose(host => {
             commentForm(host, this.app.vault, reviewed, headings, anchor, parent, saved => {
                 host.empty();
-                if (saved && this.sidebar?.editor === host) this.sidebar.saved(saved);
+                if (saved && this.sidebar?.editor === host && (reviewed.discussion || this.reviewed.hash === reviewed.hash))
+                    this.sidebar.saved(saved);
             });
         });
     }
-    renderComment(container, reviewed, note, nested, showAnchor) {
+    renderComment(container, reviewed, note, nested) {
         const {properties, body} = note;
         const entry = container.createDiv({cls:nested ? "council-protocol-reply" : "council-protocol-comment",
             attr:{"data-comment-id":note.id}});
-        if (!nested && showAnchor) {
+        if (!nested) {
             const earlier = properties.content_sha256 !== reviewed.hash;
-            const label = reviewed.discussion ? (earlier ? "此前的讨论稿" : "当前讨论稿") : properties.protocol_edition;
-            entry.createEl("strong", {text:reviewed.discussion && !earlier ? properties.section : label + " · " + properties.section});
-            if (reviewed.discussion) {
-                const mark = this.annotations.marks.get(note.id);
-                if (mark) button(entry, "定位原文", "locate-comment", () => {
-                    this.sidebar.select(note.id, true);
-                    mark.focus({preventScroll:true});
-                });
-                else if (properties.quote || properties.section !== reviewed.whole)
-                    entry.createEl("small", {cls:"council-status", text:"原文已改或无法唯一定位"});
-            }
+            const origin = reviewed.discussion ? (earlier ? "此前的讨论稿" : "") : properties.protocol_edition;
+            entry.createEl("strong", {text:[origin, properties.section].filter(Boolean).join(" · ")});
+            const mark = this.sidebar.marks.get(note.id)?.[0];
+            if (mark) button(entry, "定位原文", "locate-comment", () => {
+                this.sidebar.select(note.id, true);
+                mark.focus({preventScroll:true});
+            });
+            else if (properties.quote || properties.section !== reviewed.whole)
+                entry.createEl("small", {cls:"council-status", text:"原文已改或无法唯一定位"});
             if (properties.reply_to) entry.createEl("small", {cls:"council-status", text:"原评论暂不可用"});
             if (properties.quote) entry.createEl("blockquote", {cls:"council-value", text:properties.quote});
         }
@@ -759,35 +741,27 @@ class ReviewView extends FileView {
             if (reviewed !== this.reviewed || this.commentTicket !== ticket) return;
             const notes = all.filter(({properties:p}) => reviewed.discussion ? p.council_discussion === reviewed.id :
                 p.council_protocol === reviewed.id && p.protocol_edition === reviewed.edition && p.content_sha256 === reviewed.hash);
-            this.sidebar?.startRefresh();
+            this.sidebar.startRefresh();
             this.commentList.empty();
-            if (!this.sidebar) {
-                this.commentList.createEl("h2", {text:"审阅评论"});
-                this.commentButton.setText("查看评论（" + notes.length + "）");
-            }
             if (!notes.length) this.commentList.createEl("p", {cls:"council-status", text:"选中原句后可添加评论，也可以对" + reviewed.whole + "或一个章节留言。"});
             notes.sort((a,b) => new Date(a.properties.created) - new Date(b.properties.created) ||
                 a.id.localeCompare(b.id));
             const children = new Map(notes.map(note => [note.id, []]));
             const roots = [];
             for (const note of notes) (children.get(note.properties.reply_to) || roots).push(note);
-            const render = (container, threads) => {
-                const pending = threads.map(note => ({note, parent:container})).reverse();
-                let count = 0;
-                while (pending.length) {
-                    const {note, parent} = pending.pop();
-                    const entry = this.renderComment(parent, reviewed, note, parent !== container,
-                        container === this.commentList);
-                    count++;
-                    const replies = children.get(note.id);
-                    for (let i = replies.length-1; i >= 0; i--) pending.push({note:replies[i], parent:entry});
-                }
-                return count;
-            };
-            this.annotations.update(roots, render, reviewed.discussion ? reviewed.hash : null);
-            if (render(this.commentList, roots) !== notes.length)
+            this.annotations.update(roots, reviewed.discussion ? reviewed.hash : null);
+            const pending = roots.map(note => ({note, parent:this.commentList})).reverse();
+            let count = 0;
+            while (pending.length) {
+                const {note, parent} = pending.pop();
+                const entry = this.renderComment(parent, reviewed, note, parent !== this.commentList);
+                count++;
+                const replies = children.get(note.id);
+                for (let i = replies.length-1; i >= 0; i--) pending.push({note:replies[i], parent:entry});
+            }
+            if (count !== notes.length)
                 this.commentList.createEl("p", {attr:{role:"alert"}, text:"部分评论存在循环回复关系，无法显示。"});
-            this.sidebar?.update(notes.length);
+            this.sidebar.update(notes.length);
         } catch (error) {
             if (reviewed === this.reviewed && this.commentTicket === ticket) {
                 this.sidebar?.startRefresh();
@@ -800,10 +774,6 @@ class ReviewView extends FileView {
 }
 
 class DiscussionView extends ReviewView {
-    async onOpen() {
-        await super.onOpen();
-        this.contentEl.addClass("council-discussion-pane");
-    }
     getViewType() { return discussions.VIEW; }
     getDisplayText() { return discussions.topic(this.file?.path)?.title || "讨论稿"; }
     getIcon() { return "messages-square"; }

@@ -31,19 +31,23 @@
 .council-note-controls { flex: none; padding: .4rem var(--size-4-4); border-bottom: 1px solid var(--background-modifier-border); }
 .council-form-error { margin-top: .75rem; color: var(--text-error); }
 .council-value { white-space: pre-wrap; overflow-wrap: anywhere; }
-.council-protocol { overflow: auto; padding: 0 var(--size-4-5) var(--size-4-10); }
+.council-protocol {
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: 0 var(--size-4-5);
+}
+.council-protocol-controls, .council-discussion-layout {
+    width: min(100%, 79rem); margin-inline: auto; min-width: 0;
+}
 .council-protocol-controls {
-    position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap;
-    align-items: center; gap: .65rem; padding: .65rem 0;
+    flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .65rem 0;
     background: var(--background-primary); border-bottom: 1px solid var(--background-modifier-border);
 }
 .council-protocol-controls .council-status { margin: 0 auto 0 0; }
-.council-protocol-controls select { max-width: min(18rem, 36vw); }
-.council-protocol-controls, .council-protocol-article, .council-protocol-comments {
-    width: min(100%, 54rem); margin-inline: auto;
+.council-protocol-controls select { width: 8.5rem; max-width: 36vw; }
+.council-protocol-article {
+    width: min(100%, 54rem); margin-inline: auto; padding-block: 1rem 4rem; overflow-wrap: anywhere;
+    line-height: var(--line-height-normal); user-select: text;
 }
-.council-protocol-article { padding-block: 1rem 2rem; line-height: var(--line-height-normal); user-select: text; }
-.council-protocol-article :is(h1,h2,h3,h4,h5,h6), .council-protocol-comments { scroll-margin-top: 5rem; }
+.council-protocol-article :is(h1,h2,h3,h4,h5,h6) { scroll-margin-top: 12px; }
 .council-protocol-article table { display: block; max-width: 100%; overflow-x: auto; }
 th button.council-column-trigger {
     display: inline-flex; vertical-align: middle; margin-inline-start: .25em;
@@ -133,7 +137,6 @@ tr.council-table-filtered, .council-table-status[hidden] { display: none !import
 .council-history-citations ol { margin: .45rem 0; padding-inline-start: 2rem; }
 .council-deleted-section { display: grid; gap: .3rem; padding: .65rem 0; border-top: 1px solid var(--background-modifier-border); }
 .council-deleted-section button { justify-self: start; max-width: 100%; height: auto; text-align: start; white-space: normal; }
-.council-protocol-comments { border-top: 1px solid var(--background-modifier-border); }
 .council-comment-anchor {
     text-decoration: underline dashed var(--text-accent);
     text-underline-offset: .23em;
@@ -141,18 +144,6 @@ tr.council-table-filtered, .council-table-status[hidden] { display: none !import
     cursor: pointer;
 }
 .council-comment-anchor:is(:hover,:focus-visible) { background: var(--background-modifier-hover); }
-.council-thread-popup {
-    position: fixed; inset: auto; margin: 0; box-sizing: border-box;
-    width: min(26rem, calc(100vw - 16px)); max-height: min(26rem, 55vh); overflow: auto;
-    padding: .75rem 1rem; border: 1px solid var(--background-modifier-border);
-    border-radius: var(--radius-m); box-shadow: var(--shadow-l);
-    color: var(--text-normal); background: var(--background-primary); overscroll-behavior: contain;
-}
-.council-thread-popup .council-thread-close { float: right; }
-.council-thread-popup .council-protocol-comment { padding-block: .25rem .75rem; }
-.council-thread-popup p { margin: .45rem 0; }
-.council-protocol-comment { padding-block: .75rem; }
-.council-protocol-comment + .council-protocol-comment { border-top: 1px solid var(--background-modifier-border); }
 .council-comment-author { display: block; margin-block-start: .65rem; color: var(--text-muted); }
 .council-protocol-reply { margin: .75rem 0 0 .5rem; padding-inline-start: .85rem; border-inline-start: 2px solid var(--background-modifier-border); }
 .council-protocol-reply .council-protocol-reply .council-protocol-reply { margin-inline-start: 0; padding-inline-start: 0; border: 0; }
@@ -179,8 +170,6 @@ tr.council-table-filtered, .council-table-status[hidden] { display: none !import
 }
 .council-discussion-row button:hover { text-decoration: underline; }
 @container (max-width: 38rem) { .council-discussion-row { grid-template-columns: 1fr; } }
-.council-discussion-controls select { width: 8.5rem; }
-.council-discussion-controls { gap: .4rem; }
 .modal.council-draft-modal { width: min(48rem, 94vw); }
 .council-draft-modal textarea { height: 42vh; font-family: var(--font-monospace); }
 .council-section-heading button[aria-pressed=true] { color: var(--text-accent); }
@@ -189,15 +178,8 @@ tr.council-table-filtered, .council-table-status[hidden] { display: none !import
 .council-protocol-controls [data-council-action=discard-discussion] { color: var(--text-muted); box-shadow: none; }
 .council-protocol-controls [data-council-action=discard-discussion]:hover { color: var(--text-error); }
 
-/* Discussion drafts use a margin for comments. Protocol editions keep the original reading view. */
-.council-protocol.council-discussion-pane {
-    display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding-block-end: 0;
-}
-.council-discussion-pane .council-discussion-controls, .council-discussion-layout {
-    width: min(100%, 79rem); margin-inline: auto; min-width: 0;
-}
-.council-discussion-pane .council-discussion-controls { flex: none; position: static; }
-.council-discussion-controls [data-council-action=read-comments][aria-expanded=true] {
+/* Protocol editions and temporary drafts share the same comment sidebar. */
+.council-protocol-controls [data-council-action=read-comments][aria-expanded=true] {
     color: var(--text-accent); background-color: var(--background-modifier-hover);
 }
 .council-discussion-layout {
@@ -209,7 +191,6 @@ tr.council-table-filtered, .council-table-status[hidden] { display: none !import
     overflow: auto; min-width: 0; min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable;
 }
 .council-discussion-reader { padding-inline-end: .4rem; }
-.council-discussion-reader .council-protocol-article { overflow-wrap: anywhere; padding-bottom: 4rem; }
 .council-discussion-reader .council-comment-anchor:is(.is-linked,.is-current) {
     background: color-mix(in srgb, var(--interactive-accent) 19%, transparent);
     text-decoration-style: solid; text-decoration-thickness: 2px;
@@ -257,6 +238,8 @@ tr.council-table-filtered, .council-table-status[hidden] { display: none !import
 .council-side-threads button:hover { background: var(--background-modifier-hover); }
 .council-side-threads [data-council-action=delete-comment] { color: var(--text-faint); }
 .council-side-threads [data-council-action=delete-comment]:hover { color: var(--text-error); }
+.council-editor-edition { margin: 0 0 .6rem; color: var(--text-muted); }
+.council-editor-edition.is-earlier { color: var(--text-warning); font-weight: var(--font-semibold); }
 .council-side-editor:empty { display: none; }
 .council-side-editor {
     padding: .85rem; max-height: 55%; overflow: auto; background: var(--background-primary);
