@@ -1,6 +1,6 @@
 # Council 使用与部署
 
-Council 是 [Accrelith](../README.md) 的网页工作台。它将一个或多个项目中的方案、讨论、候选口径与正式版本集中呈现，供人在浏览器中审阅。首次安装和 skill 软链接设置见 [快速开始](../README.md#快速开始)。
+Council 是 [Accrelith](../README.md) 的网页工作台。它将一个或多个项目中的方案、讨论、候选口径与正式版本集中呈现，供人在浏览器中审阅。首次安装和 skill 软链接设置见 [快速开始](../README.zh-CN.md#开始使用)。
 
 **本页命令均从 Accrelith 仓库根目录运行。**
 

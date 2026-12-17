@@ -3,7 +3,7 @@
   "name": "Accrelith 规范",
   "description": "管理工作规范，审阅科研方案，在讨论区逐段点评和修改临时讨论稿。",
   "author": "Accrelith",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "minAppVersion": "1.9.0",
   "isDesktopOnly": true
 }

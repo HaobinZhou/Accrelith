@@ -1,7 +1,7 @@
 ---
 name: accrelith
 metadata:
-  version: "1.1.1"
+  version: "1.2.0"
 description: Use Accrelith before any task in an Accrelith-governed workflow to find applicable Standards. Use it to manage research and general projects, discuss working drafts in Obsidian, retain Decision Memory, review research Protocols and select formal Results.
 ---
 

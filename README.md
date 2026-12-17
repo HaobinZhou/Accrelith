@@ -20,6 +20,10 @@ Ask Codex to turn that way of reading a paper into a shared Standard, then revie
 
 The Protocol sets out the study question, eligibility criteria, variable definitions, statistical assumptions and supporting literature in a version you confirm. When you add a sensitivity analysis, Codex can check which assumption should change and which definitions should carry over.
 
+**“Which version changed follow-up from three years to five?”** Open the Protocol in Obsidian, press **⌘F** (**Ctrl+F** on Windows and Linux), type “three years” and click **查找版本变更**. Even if those words no longer appear in the latest version, you can find the revision that removed them.
+
+Open **历史版本** to read the full text and comments from that version, or choose **与上版对比** to compare it with the previous one. If you only need the history of the follow-up section, click **章节历史** beside its heading.
+
 ### Standards · Methods you can use again
 
 A Standard turns a method you have refined into instructions another researcher or agent can follow. A figure Standard might specify the units, interval format and checks at final print size. Codex looks up applicable Standards before a task. A project rule stays with its study, while a shared Standard can serve later projects.
@@ -36,15 +40,15 @@ The Codex skill looks up your Standards and works with the records in your proje
 
 ## Work through a decision one section at a time
 
-Ask Codex to **“Put these options in an Obsidian discussion draft, with one question per section.”** Open the link and comment on a sentence or a whole section. Mark each section as read at your own pace. Resume at the first unread or revised section.
+Some research decisions take more than one conversation to work through.
 
-Write comments and replies in the right margin. Click an underlined passage to highlight its conversation. Click again to cycle through threads on the same passage. Click a comment to return to the text. Switch from **随文排列** to **全部列表** to read the conversations together. In narrow panes, **评论** opens the sidebar.
+Suppose you’re considering a different statistical method for your primary analysis. Codex reviews the literature and writes several pages comparing the assumptions behind each method and how well each performs in practice. By the third paragraph, you’re wondering, “Did both analyses include the same patients?” When you get to the recommendation, you want to ask, “If we changed just the method and kept everything else the same, would the results still be that far apart?”
 
-In a discussion or Protocol, press **⌘F** (**Ctrl+F** on Windows and Linux) to search the text or comments. Press Enter for the next match or Shift+Enter for the previous one. In a Protocol, **查找版本变更** carries the same query into additions and deletions across editions. Use **历史版本** to open a complete manuscript or **与上版对比** to compare it with its predecessor.
+Tell Codex, **“Put this analysis in an Obsidian discussion draft. Give each question its own section so I can comment as I read.”**
 
-Ask Codex to reply under each comment or revise the draft in place. The link stays the same. The discussion keeps the current text, previous quotes and their conversations. Take agreed changes through the project's usual review process. When you are done, confirm **丢弃** to move the topic and its messages to the vault trash.
+Open the link and review the draft as you would a Word document. Select a sentence and leave your question in the right margin. When you finish reading, ask Codex to reply to each comment or revise the draft in place. The same link opens the revised text, with the passages you quoted, your comments and Codex’s replies still there.
 
-Use the speech bubbles in Obsidian’s ribbon or run **打开讨论区** to find or start a discussion. [Discussion guide](skills/accrelith/references/discussions.md)
+You can go back and forth for several rounds. Once you’ve decided, ask Codex to write the decision into the Protocol. Click **丢弃** to move the draft and its comments to the vault trash. [Discussion guide](skills/accrelith/references/discussions.md)
 
 ## What changes in practice?
 
@@ -52,6 +56,8 @@ Use the speech bubbles in Obsidian’s ribbon or run **打开讨论区** to find
 | --- | --- | --- |
 | Review the literature | Remind the AI to cite its sources for every new paper. | Apply your reading Standard to record each finding with its page number and keep your interpretation separate. |
 | Design an experiment | Try to remember why you ruled out a particular control group. | Look up the evidence and decision in Memory and see whether the conditions have changed. |
+| Work through a complex research decision | By the time you’ve discussed paragraph three, you’ve lost the next passage you wanted to ask about. | Leave each question beside the passage it refers to. Ask Codex to reply there or revise the draft. |
+| Find out why the Protocol changed | You remember discussing follow-up, but when did you change it and why? | Find the revision, then read the comments on that version and the reasoning recorded in Memory. |
 | Write code | Explain your directory structure, naming conventions and tests at the start of every project. | Ask Codex to apply your shared coding Standards to the new project. |
 | Add a sensitivity analysis | Reconstruct the original definitions and check whether the new script changed any of them. | Start from the approved Protocol and specify the one assumption to vary. |
 | Prepare a figure for submission | Dig up the last round of corrections to fonts, colors and legend placement. | Apply your figure Standard and check the exported figure at publication size. |
